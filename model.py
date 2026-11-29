@@ -13,7 +13,7 @@ import math
 import os
 import random
 import sys
-from typing import Iterable, Optional
+from typing import Iterable, Iterator, Optional
 
 import numpy as np
 import torch
@@ -259,9 +259,12 @@ class Worker:
         log(f'Saved {pth_model}')
         return pth_model
 
-    def load(self):
-        """Loads the trained model for sampling (on the CPU)."""
-        pth_model = self.path('model.torch')
+    def load(self, pth_model: Optional[str] = None):
+        """Loads the trained model for sampling (on the CPU): '<kind>_model.torch', or the file pth_model.
+
+        The network is built from the settings in self.c, which must match the ones it was trained with.
+        """
+        pth_model = pth_model or self.path('model.torch')
         if not os.path.exists(pth_model):
             raise FileNotFoundError(f'{pth_model} does not exist. Train the model first (python train.py '
                                     f'{self.composer} {" ".join(self.instruments)}).')
@@ -287,21 +290,33 @@ class Worker:
             content = file.read().split()
         start = random.randrange(0, len(content) - number_of_steps)
         prompt = content[start:start + number_of_steps]
-        sentence_ids = [self.map_direct[word] for word in prompt]
-        motifs = self.motifs() if self.c['motif_threshold'] > 0 else {}
-
-        generated = []
-        with torch.no_grad():
-            for _ in tqdm(range(length), desc='Generating'):
-                # A sliding context of the last number_of_steps tokens, the window length used in training.
-                token = self.next_token(sentence_ids[-number_of_steps:], motifs)
-                sentence_ids.append(token)
-                generated.append(self.map_reverse[token])
+        generated = list(tqdm(self.continuation(prompt, length), total=length, desc='Generating'))
 
         pth_output = self.path('output.txt')
         with open(pth_output, 'wt') as file:
             file.write(' '.join(prompt + generated if keep_prompt else generated))
         return pth_output
+
+    def continuation(self, prompt: list[str], length: int) -> Iterator[str]:
+        """Yields `length` new tokens that continue `prompt`, one at a time.
+
+        prompt is a non-empty list of tokens of this model's vocabulary; the model sees at most its last
+        number_of_steps tokens. Sampling uses the settings in self.c and the global random state, so call
+        seed_everything first for a reproducible result. The caller may stop early.
+        """
+        if self.model is None:
+            self.load()
+        unknown = [word for word in prompt if word not in self.map_direct]
+        if not prompt or unknown:
+            raise ValueError(f'The prompt must be a non-empty list of known tokens; unknown: {unknown[:5]}')
+        number_of_steps = self.c['number_of_steps']
+        sentence_ids = [self.map_direct[word] for word in prompt]
+        motifs = self.motifs() if self.c['motif_threshold'] > 0 else {}
+        for _ in range(length):
+            # A sliding context of the last number_of_steps tokens, the window length used in training.
+            token = self.next_token(sentence_ids[-number_of_steps:], motifs)
+            sentence_ids.append(token)
+            yield self.map_reverse[token]
 
     def pitch_rows(self) -> tuple[np.ndarray, int]:
         """For note tokens: an array with, for every token id, the row of its pitch among the distinct

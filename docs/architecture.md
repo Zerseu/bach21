@@ -198,7 +198,11 @@ mode, then:
 5. Writes the new tokens (and the prompt with `--keep-prompt`) to `note_output.txt`.
 
 `generate_output` then splits each token back into pitch and duration and writes a music21 stream (violin,
-treble clef, bars of 4/4) as `midi_output.mid` and `xml_output.musicxml`.
+treble clef, bars of 4/4) as `midi_output.mid` and `xml_output.musicxml`, through `write_score`.
+
+Steps 3 and 4 are `Worker.continuation(prompt, length)`, which yields the new tokens one at a time for any prompt
+of known tokens. The GUI (`gui/`) uses it with a seed phrase the user wrote, and `write_score` with the
+tempo chosen there.
 
 ## 7. Evaluation (`evaluate.py`)
 

@@ -1,10 +1,13 @@
 @echo off
 rem ---------------------------------------------------------------------------------------------
-rem Makes sure the project's own virtual environment exists and has every package that
+rem Step 1: makes sure the project's own virtual environment exists and has every package that
 rem requirements.txt lists. The environment lives in your user folder, in
 rem %USERPROFILE%\.venvs\bach21 (for example C:\Users\<you>\.venvs\bach21), not in the project
-rem folder, and nothing is installed into your system Python. Called by train_bach_violin.bat and
-rem generate_bach_violin.bat; on success it sets VENV_PYTHON to the environment's python.exe.
+rem folder, and nothing is installed into your system Python.
+rem Double-click it to set up the environment by itself. Steps 2 to 4 ("step 2 - train_bach_violin.bat",
+rem "step 3 - generate_bach_violin.bat", "gui\step 4 - run_gui.bat") run it first as well, so they also
+rem work without it. On success it sets VENV_PYTHON to the environment's python.exe and VENV_DIR to
+rem its folder, for the step that called it.
 rem
 rem Optional: set BACH21_TORCH_INDEX_URL to install a GPU build of PyTorch, for example
 rem   set BACH21_TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128
@@ -13,7 +16,8 @@ rem Optional: set BACH21_VENV_DIR to put the environment somewhere else.
 rem Delete the environment's folder to start over.
 rem ---------------------------------------------------------------------------------------------
 
-for %%I in ("%~dp0..") do set "PROJECT_DIR=%%~fI"
+rem This script lives in the project folder itself.
+for %%I in ("%~dp0.") do set "PROJECT_DIR=%%~fI"
 if defined BACH21_VENV_DIR (
     set "VENV_DIR=%BACH21_VENV_DIR%"
 ) else (
@@ -26,7 +30,7 @@ set "STAMP=%VENV_DIR%\requirements.installed"
 if exist "%VENV_PYTHON%" goto :check
 
 call :find_python
-if errorlevel 1 exit /b 1
+if errorlevel 1 goto :failed
 echo Creating the virtual environment in %VENV_DIR% ...
 %BASE_PYTHON% -m venv "%VENV_DIR%"
 if errorlevel 1 goto :venv_failed
@@ -38,7 +42,7 @@ fc /b "%REQUIREMENTS%" "%STAMP%" >nul 2>nul
 if errorlevel 1 goto :install
 "%VENV_PYTHON%" -c "import music21, torch, numpy, tqdm, matplotlib, pandas, scipy" >nul 2>nul
 if errorlevel 1 goto :install
-exit /b 0
+goto :ready
 
 :install
 echo Installing the dependencies from requirements.txt into %VENV_DIR% ...
@@ -54,16 +58,30 @@ if errorlevel 1 goto :install_failed
 "%VENV_PYTHON%" -m pip install -r "%REQUIREMENTS%"
 if errorlevel 1 goto :install_failed
 copy /y "%REQUIREMENTS%" "%STAMP%" >nul
-exit /b 0
+goto :ready
 
 :venv_failed
 echo Could not create the virtual environment in %VENV_DIR%.
-exit /b 1
+goto :failed
 
 :install_failed
 echo Installing the dependencies failed. Check the messages above and your internet connection,
 echo then run the script again. Deleting the folder %VENV_DIR% starts from scratch.
-exit /b 1
+goto :failed
+
+:ready
+echo The environment in %VENV_DIR% is ready.
+set "SETUP_RESULT=0"
+goto :finish
+
+:failed
+set "SETUP_RESULT=1"
+
+:finish
+rem When this file itself was double-clicked (not called by another step, and not run in an open
+rem terminal), keep the window open so that the messages can be read.
+echo %CMDCMDLINE% | findstr /i /l /c:"%~nx0" >nul && pause
+exit /b %SETUP_RESULT%
 
 :find_python
 rem Python 3.11 or newer is needed. Tries the "py" launcher with known-good versions first,

@@ -14,8 +14,9 @@ For a composer and instrument (for example ``bach`` and ``violin``) ``generate_i
 import json
 import os.path
 import random
+from typing import Optional
 
-from music21 import clef, duration, instrument, note, stream
+from music21 import clef, duration, instrument, note, stream, tempo
 from tqdm import tqdm
 
 from cache import ensure_cache
@@ -242,13 +243,24 @@ def generate_output(composer: str, instruments: list[str], kind: str = 'note') -
                 durations = [float(quarter_length) for quarter_length in file.read().split()]
         else:
             durations = [0.25 for _ in pitches]
-    assert len(pitches) == len(durations)
+    write_score(pitches, durations, pth_midi, pth_xml)
+    return pth_midi, pth_xml
 
-    # The score is always written as a violin part in treble clef, whatever the model was trained on.
-    # makeMeasures splits the flat note list into 4/4 bars (music21's default time signature).
+
+def write_score(pitches: list[str], durations: list[float], pth_midi: str, pth_xml: str,
+                quarter_notes_per_minute: Optional[float] = None):
+    """Writes notes as MIDI and MusicXML. pitches are pitch names or REST_TOKEN, durations quarter notes.
+
+    The score is always a violin part in treble clef, whatever the model was trained on; makeMeasures
+    splits the notes into 4/4 bars (music21's default time signature). Without a tempo the files use
+    music21's default of 120 quarter notes per minute.
+    """
+    assert len(pitches) == len(durations)
     composition = stream.Stream()
     composition.append(clef.TrebleClef())
     composition.append(instrument.Violin())
+    if quarter_notes_per_minute is not None:
+        composition.append(tempo.MetronomeMark(number=quarter_notes_per_minute))
     for pitch, quarter_length in zip(pitches, durations):
         quarter_length = quantize_duration(quarter_length)
         if pitch == REST_TOKEN:
@@ -258,4 +270,3 @@ def generate_output(composer: str, instruments: list[str], kind: str = 'note') -
     composition.makeMeasures(inPlace=True)
     composition.write('midi', pth_midi)
     composition.write('musicxml', pth_xml)
-    return pth_midi, pth_xml

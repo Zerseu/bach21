@@ -46,23 +46,28 @@ for training and generation, plus matplotlib, pandas and SciPy for `entropy.py`.
 
 You need [Python](https://www.python.org/downloads/) 3.11 or newer. Then, in the project folder:
 
-1. Double-click **`train_bach_violin.bat`**, or run it from a terminal. It trains the model on Bach's
-   violin parts. With the default settings this takes roughly 6 minutes on a 4-core CPU.
-2. Double-click **`generate_bach_violin.bat`**. It writes a new 1000-note piece to
+1. Double-click **`step 1 - setup_venv.bat`**. It sets up the Python environment (see below). The
+   other steps do this too when needed, so this step is optional, but it shows any problem up front.
+2. Double-click **`step 2 - train_bach_violin.bat`**, or run it from a terminal. It trains the model on
+   Bach's violin parts. With the default settings this takes roughly 6 minutes on a 4-core CPU.
+3. Double-click **`step 3 - generate_bach_violin.bat`**. It writes a new 1000-note piece to
    `bach21data\bach\violin\midi_output.mid` and `xml_output.musicxml`.
+4. Or double-click **`gui\step 4 - run_gui.bat`** to compose in a window: write the opening on a staff,
+   let the model continue it, see the result as sheet music and play it. See [gui/README.md](gui/README.md).
 
-The first time either script runs, it creates a virtual environment in your user folder, at
+The first time one of these scripts runs, it creates a virtual environment in your user folder, at
 `%USERPROFILE%\.venvs\bach21` (for example `C:\Users\<you>\.venvs\bach21`), and installs everything from
 `requirements.txt` into it. The project folder stays clean and nothing goes into your system Python. Later
 runs reuse it and only reinstall when `requirements.txt` changes. To start over, delete that folder.
 
-Both scripts pass extra options on to Python:
+Steps 2 and 3 pass extra options on to Python. In a terminal, put the names in quotes, because they
+contain spaces:
 
 ```bat
-train_bach_violin.bat --retrain              rem train again although a model exists
-generate_bach_violin.bat --seed 7            rem another piece (the same seed gives the same piece)
-generate_bach_violin.bat --length 500        rem a shorter piece
-generate_bach_violin.bat --keep-prompt       rem also write the real Bach notes the model was primed with
+"step 2 - train_bach_violin.bat" --retrain             rem train again although a model exists
+"step 3 - generate_bach_violin.bat" --seed 7           rem another piece (the same seed gives the same piece)
+"step 3 - generate_bach_violin.bat" --length 500       rem a shorter piece
+"step 3 - generate_bach_violin.bat" --keep-prompt      rem also write the real Bach notes the model was primed with
 ```
 
 When a script is started by double-clicking, its window stays open at the end so you can read the
@@ -80,7 +85,7 @@ Set them in the same terminal before running a script, for example
 when packages are installed, so to switch an existing environment to the GPU build, delete the environment
 folder and run a script again with it set.
 
-### What `scripts\setup_venv.bat` does
+### What `step 1 - setup_venv.bat` does
 
 1. Looks for Python 3.11+ through the `py` launcher (3.13, 3.12, 3.11, 3.14, then any 3.x), and then
    `python` on `PATH`.
@@ -88,7 +93,7 @@ folder and run a script again with it set.
 3. Installs `requirements.txt` when the environment has never been set up, when `requirements.txt`
    differs from the copy saved after the last install (`requirements.installed` in the environment
    folder), or when one of the packages fails to import.
-4. Sets `VENV_PYTHON` for the calling script.
+4. Sets `VENV_PYTHON` and `VENV_DIR` for the step that called it.
 
 ## Running from Python directly (any OS)
 
@@ -209,10 +214,11 @@ instruments.
 
 | File | What it does |
 | --- | --- |
-| `train_bach_violin.bat`, `generate_bach_violin.bat` | Windows entry points (see above) |
-| `scripts/setup_venv.bat` | Creates the venv in `%USERPROFILE%\.venvs\bach21` and installs the dependencies; used by both `.bat` files |
+| `step 1 - setup_venv.bat` | Creates the venv in `%USERPROFILE%\.venvs\bach21` and installs the dependencies; steps 2 to 4 run it too |
+| `step 2 - train_bach_violin.bat`, `step 3 - generate_bach_violin.bat` | Windows entry points (see above); the GUI's is `gui\step 4 - run_gui.bat` |
 | `train.py`, `generate.py` | Command-line training and generation |
 | `evaluate.py` | Held-out loss of a trained model and a comparison of generated with real music |
+| `gui/` | A window for composing: seed phrase editor, live sheet music, playback ([gui/README.md](gui/README.md)) |
 | `config.ini` | Model, training and sampling settings, one section per model kind; `[note]` is the one used |
 | `config.py` | Reads `config.ini` (every key and its default is listed in `DEFAULTS`), project paths, logging, seeding |
 | `cache.py` | Builds or unpacks the corpus cache |
@@ -303,7 +309,7 @@ macOS. The losses can still differ in the last digits between CPU and GPU and be
 | --- | --- |
 | "Python 3.11 or newer was not found" | Install Python from python.org (tick "Add python.exe to PATH" or keep the `py` launcher) and run the script again. |
 | Installing the dependencies fails | Check the internet connection and run again. Deleting `%USERPROFILE%\.venvs\bach21` starts from scratch. |
-| "There is no trained model yet" | Run `train_bach_violin.bat` (or `train.py`) first. |
+| "There is no trained model yet" | Run `step 2 - train_bach_violin.bat` (or `train.py`) first. |
 | "... already exists, skipping training" | A model is already there. Pass `--retrain` to train a new one. |
 | Loading the model fails with a size mismatch | `config.ini` changed after training. Train again with `--retrain`, or restore the old settings. |
 | Training is slow | Lower `number_of_epochs` or `hidden_size` in `[note]` (the epoch table in [docs/results.md](docs/results.md) shows what fewer epochs cost), or use a GPU build of PyTorch. |
