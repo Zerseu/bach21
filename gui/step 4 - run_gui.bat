@@ -13,13 +13,14 @@ cd /d "%~dp0.."
 call "%~dp0..\step 1 - setup_venv.bat"
 if errorlevel 1 goto :failed
 
-rem Up to date when gui\requirements.txt is unchanged since the last install and PySide6 imports.
+rem Up to date when gui\requirements.txt is unchanged since the last install and PySide6 is there
+rem (looked up, not imported, so the GUI's splash screen is on the screen as soon as possible).
 set "GUI_REQUIREMENTS=%~dp0requirements.txt"
 set "GUI_STAMP=%VENV_DIR%\gui-requirements.installed"
 if not exist "%GUI_STAMP%" goto :install
 fc /b "%GUI_REQUIREMENTS%" "%GUI_STAMP%" >nul 2>nul
 if errorlevel 1 goto :install
-"%VENV_PYTHON%" -c "import PySide6.QtWidgets" >nul 2>nul
+"%VENV_PYTHON%" -c "import importlib.util as u, sys; sys.exit(u.find_spec('PySide6') is None)" >nul 2>nul
 if errorlevel 1 goto :install
 goto :start
 

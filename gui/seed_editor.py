@@ -81,8 +81,8 @@ class SeedState:
         self._redo.clear()
 
     def set_vocabulary(self, vocabulary: Vocabulary, max_length: int) -> Optional[str]:
-        """Switches to another model. Notes the new model does not know are removed (undo brings them
-        back for a model that knows them); returns a message if that happened."""
+        """Switches to another model. Notes the new model does not know are removed, and a message
+        saying so is returned (undo brings them back once a model that knows them is chosen again)."""
         self.vocabulary, self.max_length = vocabulary, max_length
         if not self.vocabulary.allows(None, self.ticks) and not self.vocabulary.midis_for(self.ticks):
             self.ticks = DEFAULT_TICKS
@@ -168,8 +168,10 @@ class SeedState:
             midi = note.midi + semitones
         token = self.vocabulary.token(midi, note.ticks) if midi is not None else None
         if token is None:
-            return 'This model knows no higher note of this length.' if semitones > 0 else \
-                'This model knows no lower note of this length.'
+            where = 'higher' if semitones > 0 else 'lower'
+            if abs(semitones) == 1:
+                return f'This model knows no {where} note of this length.'
+            return f'This model does not know the note an octave {where} with this length.'
         self._snapshot()
         self.tokens[index] = token
         return None
@@ -229,12 +231,22 @@ class SeedState:
     def undo(self):
         if self._undo:
             self._redo.append((list(self.tokens), self.caret, self.selected))
-            self.tokens, self.caret, self.selected = self._undo.pop()
+            self._restore(self._undo.pop())
 
     def redo(self):
         if self._redo:
             self._undo.append((list(self.tokens), self.caret, self.selected))
-            self.tokens, self.caret, self.selected = self._redo.pop()
+            self._restore(self._redo.pop())
+
+    def _restore(self, snapshot: tuple[list[str], int, Optional[int]]):
+        """Goes back to a remembered phrase. It may have been written with another model, so notes the
+        current model does not know are left out of it: the phrase never holds a note that cannot be used."""
+        tokens, caret, selected = snapshot
+        if self.vocabulary is not None:
+            known = [token for token in tokens if token in self.vocabulary][:self.max_length]
+            if len(known) != len(tokens):
+                tokens, caret, selected = known, len(known), None
+        self.tokens, self.caret, self.selected = tokens, caret, selected
 
 
 class StaffEditor(QWidget):
@@ -886,8 +898,8 @@ class PianoKeyboard(QWidget):
         key = self.key_at(event.position())
         if key != self.hover:
             self.hover = key
-            if key is not None and self.vocabulary is not None and key in self.vocabulary.spelling:
-                self.setToolTip(self.vocabulary.spelling[key].label)
+            known = key is not None and self.vocabulary is not None and key in self.vocabulary.spelling
+            self.setToolTip(self.vocabulary.spelling[key].label if known else '')
             self.update()
 
     def leaveEvent(self, event):
@@ -912,11 +924,15 @@ class SeedPanel(QWidget):
         super().__init__(parent)
         self.state = SeedState()
         self.font_ = font
+        # The right margin is where the composition below has its scroll bar, and the rows of buttons
+        # start and end where the paper does (PaperFrame), so both papers and their headings line up.
+        inset = theme.PAPER_INSET
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setContentsMargins(0, 0, theme.SCROLLBAR, 0)
         outer.setSpacing(8)
 
         top = QHBoxLayout()
+        top.setContentsMargins(inset, 0, inset, 0)
         title = QLabel('Seed phrase')
         title.setFont(theme.heading_font(26))
         top.addWidget(title)
@@ -938,6 +954,7 @@ class SeedPanel(QWidget):
         outer.addLayout(top)
 
         self.palette_ = DurationPalette(font)
+        self.palette_.layout().setContentsMargins(inset, 0, inset, 0)
         outer.addWidget(self.palette_)
 
         self.paper = PaperFrame()
@@ -961,6 +978,7 @@ class SeedPanel(QWidget):
         self.hint = QLabel(WRITING_HINT)
         self.hint.setObjectName('hint')
         self.hint.setWordWrap(True)
+        self.hint.setContentsMargins(inset - 2, 0, inset, 0)     # the style sheet adds 2 px of padding
         outer.addWidget(self.hint)
         self._hint_timer = QTimer(self)
         self._hint_timer.setSingleShot(True)
@@ -1097,4 +1115,5 @@ class PaperFrame(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        theme.paint_paper(painter, QRectF(self.rect()).adjusted(6, 2, -6, -8))
+        inset = theme.PAPER_INSET
+        theme.paint_paper(painter, QRectF(self.rect()).adjusted(inset, 2, -inset, -8))

@@ -36,11 +36,13 @@ echo Creating the virtual environment in %VENV_DIR% ...
 if errorlevel 1 goto :venv_failed
 
 :check
-rem Up to date when requirements.txt is unchanged since the last install and the packages import.
+rem Up to date when requirements.txt is unchanged since the last install and every package is there.
+rem The packages are only looked up, not imported: importing PyTorch and music21 takes seconds, and
+rem the step that called this one imports them anyway.
 if not exist "%STAMP%" goto :install
 fc /b "%REQUIREMENTS%" "%STAMP%" >nul 2>nul
 if errorlevel 1 goto :install
-"%VENV_PYTHON%" -c "import music21, torch, numpy, tqdm, matplotlib, pandas, scipy" >nul 2>nul
+"%VENV_PYTHON%" -c "import importlib.util as u, sys; sys.exit(any(u.find_spec(m) is None for m in ('music21', 'torch', 'numpy', 'tqdm', 'matplotlib', 'pandas', 'scipy')))" >nul 2>nul
 if errorlevel 1 goto :install
 goto :ready
 

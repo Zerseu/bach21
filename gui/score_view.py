@@ -6,18 +6,21 @@ to start playback there (double-click plays at once).
 """
 from typing import Optional
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
 from PySide6.QtWidgets import QScrollArea, QWidget
 
 from gui import theme
-from gui.engraving import Layout, layout, layout_page
+from gui.engraving import Clef, Layout, extend_layout, layout, layout_page
 from gui.render import MusicFont, paint_system
 from gui.vocab import Note
 
-PAPER_MARGIN = 18      # between the widget edge and the paper, in pixels
+PAPER_SIDE = theme.PAPER_INSET   # between the widget's side edges and the paper, in pixels, as for the seed paper
+PAPER_TOP = 8          # above the paper
+PAPER_BOTTOM = 20      # below it: room for its shadow and a little desk
 INNER_MARGIN = 56      # between the paper edge and the music
 HEADER = 176           # room for the title above the music
+LIVE_INTERVAL = 120    # milliseconds between two updates of the paper while the model is writing (see add_live)
 
 # Tempo words for the quarter notes per minute below each limit, after the usual metronome ranges.
 TEMPO_WORDS = ((60, 'Largo'), (66, 'Larghetto'), (76, 'Adagio'), (108, 'Andante'), (120, 'Moderato'),
@@ -42,29 +45,46 @@ class ScorePage(QWidget):
         self.subtitle = ''
         self.credit = ''
         self.tempo = 96
+        self.clef: Optional[Clef] = None   # None: chosen from the notes
         self.playing: Optional[int] = None
         self.selected: Optional[int] = None
         self.live = False              # notes are still arriving: no final barline yet
-        self.sp = 7.5
+        self.sp = 7.5                  # pixels per staff space (the zoom)
         self.empty_text = ('Your composition appears here.\n'
                            'Write a seed phrase above, or keep the one there, and press Compose.')
         self._layout: Optional[Layout] = None
         self._width_used = 0
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.ArrowCursor)
+        # Painting is Python code and so competes with the composing thread. When the paper grows, only
+        # its new part is painted (static contents), and append() repaints just the systems that changed.
+        self.setAttribute(Qt.WidgetAttribute.WA_StaticContents, True)
 
     # ----- content
 
     def set_score(self, notes: list[Note], seed_length: int, title: str = '', subtitle: str = '', credit: str = '',
-                  tempo: int = 96):
+                  tempo: int = 96, clef: Optional[Clef] = None):
+        """Shows a new piece: its notes (the first seed_length of them are the seed phrase), what the
+        title page says, and the clef to write it in (None chooses one from the notes)."""
         self.notes, self.seed_length = list(notes), seed_length
-        self.title, self.subtitle, self.credit, self.tempo = title, subtitle, credit, tempo
+        self.title, self.subtitle, self.credit, self.tempo, self.clef = title, subtitle, credit, tempo, clef
         self.playing = self.selected = None
         self.relayout()
 
     def append(self, notes: list[Note]):
+        """Adds notes at the end. While the piece is being written (live), only its last system is
+        engraved again, so this costs the same however long the piece already is."""
         self.notes.extend(notes)
-        self.relayout()
+        if not self.live or self._layout is None:
+            self.relayout()
+            return
+        kept = extend_layout(self._layout, self.notes, self.music_width())
+        layout_page(self._layout)
+        self.fit_height(repaint=False)
+        # Repaint from the first system that was engraved again to the end of the paper.
+        system = self._layout.systems[kept]
+        top = int(self.music_origin().y() + (system.y + system.top - 2.0) * self.sp)
+        self.update(QRect(0, top, self.width(), self.height() - top))
 
     def set_zoom(self, sp: float):
         self.sp = max(4.5, min(14.0, sp))
@@ -72,32 +92,44 @@ class ScorePage(QWidget):
 
     # ----- layout
 
+    def paper_rect(self) -> QRectF:
+        return QRectF(PAPER_SIDE, PAPER_TOP, self.width() - 2 * PAPER_SIDE, self.height() - PAPER_TOP - PAPER_BOTTOM)
+
     def music_width(self) -> float:
         """Width of a system, in staff spaces."""
-        return max(30.0, (self.width() - 2 * PAPER_MARGIN - 2 * INNER_MARGIN) / self.sp)
+        return max(30.0, (self.width() - 2 * PAPER_SIDE - 2 * INNER_MARGIN) / self.sp)
 
     def music_origin(self) -> QPointF:
-        return QPointF(PAPER_MARGIN + INNER_MARGIN, PAPER_MARGIN + HEADER)
+        return QPointF(PAPER_SIDE + INNER_MARGIN, PAPER_TOP + HEADER)
 
     def relayout(self):
+        """Engraves the whole piece for the current width and zoom, then fits the paper to it."""
         if self.notes:
-            self._layout = layout(self.notes, width=self.music_width(), final_barline=not self.live)
+            self._layout = layout(self.notes, self.music_width(), self.clef, final_barline=not self.live)
             layout_page(self._layout)
-            height = PAPER_MARGIN * 2 + HEADER + self._layout.height * self.sp + 40
         else:
             self._layout = None
-            height = 360
+        self._width_used = self.width()
+        self.fit_height()
+
+    def fit_height(self, repaint: bool = True):
+        """Makes the paper as long as the music, and at least as long as the visible area. repaint=False
+        leaves the painting to the caller (who knows that only part of the paper changed)."""
+        height = 0.0
+        if self._layout is not None:
+            height = PAPER_TOP + HEADER + self._layout.height * self.sp + 40 + PAPER_BOTTOM
         scroll = self.parentWidget().parentWidget() if self.parentWidget() else None
         if isinstance(scroll, QScrollArea):
-            height = max(height, scroll.viewport().height())   # the paper fills at least the visible area
-        self._width_used = self.width()
+            height = max(height, scroll.viewport().height())   # an empty paper fills the view, no more
+        height = max(height, 200)
         self.setMinimumHeight(int(height))
         self.resize(self.width(), int(height))
-        self.update()
+        if repaint:
+            self.update()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if abs(self.width() - self._width_used) > 2:
+        if abs(self.width() - self._width_used) > 2:   # a new width needs new line breaks; a new height does not
             self.relayout()
 
     def token_rect(self, token: int) -> Optional[QRectF]:
@@ -131,9 +163,8 @@ class ScorePage(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        paper = QRectF(PAPER_MARGIN, PAPER_MARGIN, self.width() - 2 * PAPER_MARGIN,
-                       self.height() - 2 * PAPER_MARGIN)
-        theme.paint_paper(painter, paper)
+        paper = self.paper_rect()
+        theme.paint_paper(painter, paper, exposed=QRectF(event.rect()))
 
         if self._layout is None:
             middle = paper.center()
@@ -222,7 +253,7 @@ class ScorePage(QWidget):
 
     def mouseDoubleClickEvent(self, event):
         token = self.token_at(event.position())
-        if token is not None:
+        if token is not None and event.button() == Qt.MouseButton.LeftButton:
             self.noteDoubleClicked.emit(token)
 
     def mouseMoveEvent(self, event):
@@ -231,7 +262,11 @@ class ScorePage(QWidget):
 
 
 class ScoreView(QScrollArea):
-    """Scrolls the score page vertically; keeps the playing note (or the newest system) in view."""
+    """Scrolls the score page vertically; keeps the playing note (or the newest system) in view.
+
+    The scroll bar always has its place at the right, shown or not, so the paper does not change its
+    width (and the music its line breaks) when a piece grows longer than the window.
+    """
     noteClicked = Signal(int)
     noteDoubleClicked = Signal(int)
 
@@ -241,22 +276,27 @@ class ScoreView(QScrollArea):
         self.setWidget(self.page)
         self.setWidgetResizable(False)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        self.verticalScrollBar().rangeChanged.connect(self._show_scroll_handle)
+        self._show_scroll_handle(0, 0)
         self.viewport().setAutoFillBackground(False)
         self.page.noteClicked.connect(self.noteClicked)
         self.page.noteDoubleClicked.connect(self.noteDoubleClicked)
-        self._follow_end = False
-        self._pending: list[Note] = []
-        self._flush = QTimer(self)
-        self._flush.setInterval(90)
-        self._flush.timeout.connect(self._flush_pending)
+        self._follow_end = False       # while the model writes: keep the end of the music in view
 
     def sizeHint(self) -> QSize:
         return QSize(800, 420)
 
+    def _show_scroll_handle(self, minimum: int, maximum: int):
+        """With nothing to scroll, the handle of the (always present) scroll bar is not drawn."""
+        hidden = '' if maximum > minimum else 'QScrollBar::handle:vertical { background: transparent; }'
+        if self.verticalScrollBar().styleSheet() != hidden:
+            self.verticalScrollBar().setStyleSheet(hidden)
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.page.resize(self.viewport().width(), self.page.height())
-        self.page.relayout()
+        self.page.resize(self.viewport().width(), self.page.height())   # engraves again if the width changed
+        self.page.fit_height()
 
     def wheelEvent(self, event):
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
@@ -268,41 +308,41 @@ class ScoreView(QScrollArea):
     # ----- content
 
     def set_score(self, notes: list[Note], seed_length: int, title: str = '', subtitle: str = '', credit: str = '',
-                  tempo: int = 96):
-        self._pending.clear()
+                  tempo: int = 96, clef: Optional[Clef] = None):
         self.page.resize(self.viewport().width(), self.page.height())
-        self.page.set_score(notes, seed_length, title, subtitle, credit, tempo)
+        self.page.set_score(notes, seed_length, title, subtitle, credit, tempo, clef)
 
     def start_live(self):
-        """New notes will arrive one by one (see add_live); the view follows the end of the music."""
+        """The piece on the paper is still being written: its new notes will come through add_live,
+        and the view follows the end of the music."""
         self._follow_end = True
         self.page.live = True
-        self._flush.start()
 
-    def add_live(self, note: Note):
-        self._pending.append(note)
+    def add_live(self, notes: list[Note]):
+        """Adds the notes the model has written since the last call. The caller collects them and calls
+        this every LIVE_INTERVAL or so: one update for several notes keeps the window out of the
+        composing thread's way."""
+        bar = self.verticalScrollBar()
+        at_end = bar.value() >= bar.maximum() - 40      # unless the user has scrolled back to read
+        self.page.append(notes)
+        if self._follow_end and at_end:
+            bar.setValue(bar.maximum())                 # the scroll bar already knows the paper's new length
 
     def stop_live(self):
-        self._flush.stop()
+        """The piece is finished (or stopped): engraves it once more as a whole, with its final barline."""
         self.page.live = False
-        self._flush_pending()
         self.page.relayout()
         self._follow_end = False
         QTimer.singleShot(0, lambda: self.verticalScrollBar().setValue(0))   # back to the title
 
-    def _flush_pending(self):
-        if not self._pending:
-            return
-        bar = self.verticalScrollBar()
-        at_end = bar.value() >= bar.maximum() - 40
-        self.page.append(self._pending)
-        self._pending = []
-        if self._follow_end and at_end:
-            QTimer.singleShot(0, lambda: bar.setValue(bar.maximum()))
-
     def show_playing(self, token: Optional[int]):
-        self.page.playing = token
-        self.page.update()
+        """Moves the playback highlight to a note (None: no note), repainting only where it was and is."""
+        previous, self.page.playing = self.page.playing, token
+        margin = int(self.page.sp) + 2
+        for changed in (previous, token):
+            rect = self.page.token_rect(changed) if changed is not None else None
+            if rect is not None:
+                self.page.update(rect.toAlignedRect().adjusted(-margin, -margin, margin, margin))
         if token is not None:
             rect = self.page.token_rect(token)
             if rect is not None:

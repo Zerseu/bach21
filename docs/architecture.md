@@ -144,6 +144,11 @@ The attribute names of `TorchModule` are the keys of the saved state, so renamin
 existing model files. The vocabulary is not part of the state; it is saved next to it. With the three
 options off the network is exactly the one from before they existed, and loads models trained then.
 
+The GUI's single-file program (see [gui/README.md](../gui/README.md#the-single-file-program)) runs a
+trained network without PyTorch, from a second copy of `forward()` written with NumPy
+([`gui/engine.py`](../gui/engine.py)). A change to the network has to be made there too;
+`gui/tests/test_program.py` and the build of the program compare the two and stop when they differ.
+
 ## 5. Training (`model.py`)
 
 `main_train` seeds everything with `TRAIN_SEED = 0`, builds the token files if needed and calls
@@ -171,7 +176,7 @@ weights, the output layer `out`, and an extra identity projection after the embe
 `W + (alpha / r) * B @ dropout(A)`, with `lora_dropout` active only while training. `lora_peft_only`
 freezes everything but the adapters and biases.
 
-## 6. Generation (`model.py`, `data.py`)
+## 6. Generation (`model.py`, `sampling.py`, `data.py`)
 
 `main_generate` creates a `Worker`, which loads the model and its vocabulary on the CPU in evaluation
 mode, then:
@@ -181,7 +186,8 @@ mode, then:
    real tokens as the prompt.
 3. Repeats `--length` times: run the model on the last 128 tokens, take its probabilities for the next
    token, and draw one (`Worker.draw`). With `rhythm_temperature` above 0 (1.0 for `[note]`) this
-   happens in three steps (`sample_staged`), which only regroup the model's own probabilities:
+   happens in three steps (`sample_staged` in `sampling.py`), which only regroup the model's own
+   probabilities:
    1. rest or note, from the summed probability of the rest tokens, at `rhythm_temperature`;
    2. for a note, the pitch, from the summed probability of all tokens with each pitch, at `temperature`
       (0.8), optionally restricted to the smallest set of pitches whose probabilities add up to `top_p`;

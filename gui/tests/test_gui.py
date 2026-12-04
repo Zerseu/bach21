@@ -1,18 +1,24 @@
-"""Tests of the GUI's logic that need neither a screen nor a trained model.
+"""Tests of the GUI's logic that need neither a screen nor a trained model (nor PyTorch or music21).
 
     python -m unittest discover -s gui/tests -t .        (from the project folder)
+
+Where a test needs Qt it runs on Qt's "offscreen" platform, so no window ever appears.
 """
 import os
+import random
 import sys
 import time
 import unittest
 
-import numpy as np
-from PySide6.QtCore import QCoreApplication
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')   # before Qt starts: draw into memory, not on a screen
+
+import numpy as np  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from gui.engraving import BAR, SINGLE_VALUES, TREBLE, build_events, layout, layout_page, split_value  # noqa: E402
+from gui.engraving import (BAR, SINGLE_VALUES, TREBLE, build_events, extend_layout, layout, layout_page,  # noqa: E402
+                           split_value)
 from gui import synth  # noqa: E402
 from gui.playback import (DEFAULT_OUTPUT, MIDI_MAPPER, MOD_SWSYNTH, TIME_SAMPLES, WHDR_DONE,  # noqa: E402
                           MidiOut, Player, WaveOut)
@@ -93,6 +99,31 @@ class EngravingTest(unittest.TestCase):
         page = layout([], width=None, trailing_space=10)
         self.assertEqual(len(page.systems), 1)
 
+    def test_a_growing_piece_is_engraved_as_if_at_once(self):
+        """extend_layout (the live display) must give exactly what a layout of the whole piece gives."""
+        rng = random.Random(3)
+        short = [word for word in WORDS if not word.endswith('_4')]
+        for words in (short, short + ['A6_4', 'RST_4', 'E5_1', 'G4_1.25']):   # then with long notes, tied over barlines
+            notes = [decode(rng.choice(words)) for _ in range(400)]
+            width = 70.0
+            count = 5
+            page = layout(notes[:count], width, TREBLE, final_barline=False)
+            continued = 0
+            while count < len(notes):
+                count = min(len(notes), count + rng.randrange(1, 30))
+                before = list(page.systems)
+                kept = extend_layout(page, notes[:count], width)
+                whole = layout(notes[:count], width, TREBLE, final_barline=False)
+                layout_page(page)
+                layout_page(whole)
+                self.assertEqual(page.systems, whole.systems)
+                self.assertTrue(all(old is new for old, new in zip(before[:kept], page.systems)))   # really kept
+                self.assertEqual([(e.token, e.offset, e.x) for e in page.events],
+                                 [(e.token, e.offset, e.x) for e in whole.events])
+                self.assertEqual(page.height, whole.height)
+                continued += sum(system.continues for system in whole.systems)
+        self.assertGreater(continued, 0)     # the long notes did put ties across system breaks
+
 
 class SeedStateTest(unittest.TestCase):
     def setUp(self):
@@ -150,6 +181,21 @@ class SeedStateTest(unittest.TestCase):
         message = state.set_vocabulary(Vocabulary(['C5_0.25', 'RST_0.25']), 8)
         self.assertEqual(state.tokens, ['C5_0.25'])
         self.assertIn('removed', message)
+
+    def test_undo_never_brings_back_a_note_the_model_does_not_know(self):
+        state = self.state
+        state.set_tokens(['C5_0.25', 'D5_0.25', 'E5_0.25'])
+        state.set_vocabulary(Vocabulary(['C5_0.25', 'E5_0.25']), 8)       # another model: no D5
+        state.undo()                                                       # back to the phrase with the D5 in it
+        self.assertEqual(state.tokens, ['C5_0.25', 'E5_0.25'])
+        self.assertTrue(all(token in state.vocabulary for token in state.tokens))
+
+    def test_octave_steps_must_land_on_a_known_note(self):
+        state = self.state
+        state.insert(72)                                                   # C5, a 16th
+        self.assertIn('octave higher', state.transpose(12))               # no C6 in this vocabulary
+        self.assertIsNone(state.transpose(-24))                           # C3 as a 16th is known
+        self.assertEqual(state.tokens, ['C3_0.25'])
 
 
 class FakeWinmm:
@@ -298,10 +344,15 @@ class SynthTest(unittest.TestCase):
         self.assertEqual(stream.music_frames, 2 * quarter)
 
 
+def application() -> QApplication:
+    """The one Qt application of the test run."""
+    return QApplication.instance() or QApplication([])
+
+
 class PlayerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.app = QCoreApplication.instance() or QCoreApplication([])
+        cls.app = application()
 
     def run_until(self, done, seconds=10.0):
         clock = time.time()
@@ -332,6 +383,25 @@ class PlayerTest(unittest.TestCase):
         player.play([decode('D5_1')])
         self.assertFalse(player.playing)
         self.assertEqual(errors, ['The sound output could not be opened: Undefined external error (error 1).'])
+
+
+class SplashTest(unittest.TestCase):
+    def test_every_step_inks_one_note_of_the_motif(self):
+        application()
+        from gui import theme
+        from gui.render import MusicFont
+        from gui.splash import HEIGHT, MOTIF, WIDTH, Splash
+        theme.load_fonts()
+        splash = Splash(MusicFont())
+        self.assertEqual([decode(token).pitch.label for token in MOTIF], ['B♭4', 'A4', 'C5', 'B4'])   # B, A, C, H
+        self.assertEqual(sum(decode(token).ticks for token in MOTIF), BAR)                             # one bar
+        self.assertEqual((splash.width(), splash.height()), (WIDTH, HEIGHT))
+        for step in range(1, 7):                    # more steps than notes must do no harm
+            splash.advance(f'step {step}')
+            self.assertEqual(splash.inked, min(step, len(MOTIF)))
+        self.assertEqual(splash.status, 'step 6')
+        page = splash.grab().toImage()              # drawing the page works, and puts ink on the paper
+        self.assertGreater(len({page.pixel(x, HEIGHT // 2 + 20) for x in range(0, WIDTH, 2)}), 4)
 
 
 if __name__ == '__main__':

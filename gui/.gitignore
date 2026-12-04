@@ -1,1 +1,4 @@
 output/
+build/
+dist/
+!bach21.spec

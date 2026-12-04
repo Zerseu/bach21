@@ -11,7 +11,6 @@ import random
 from sys import stdout
 
 import numpy as np
-import torch
 
 # All paths are relative to the project folder, so the scripts work from any current directory.
 ROOT: str = os.path.dirname(os.path.abspath(__file__))
@@ -117,6 +116,9 @@ def seed_everything(seed: int):
     Results are reproducible on the same machine and library versions; CPU and GPU runs, or different
     PyTorch versions, can still differ in the last digits and so in later sampled tokens.
     """
+    # PyTorch is imported here rather than at the top of the file: everything else in this module (the
+    # paths, the settings, the log) is also used by the GUI's single-file program, which has no PyTorch.
+    import torch
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)

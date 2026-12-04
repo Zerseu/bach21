@@ -9,12 +9,17 @@ italic; the Fraktur of German title pages is kept for the wordmark.
 """
 import os
 
+from typing import Optional
+
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QLinearGradient, QPainter, QPalette, QPen
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QLinearGradient, QPainter, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QApplication
 
-from gui.render import FONT_DIR
+from gui.render import FONT_DIR, MusicFont
 
+# The style sheet below names these files as url("..."), with the quotes. The single-file program runs
+# from a temporary folder inside the user's own folder, and a user name can have an accented letter or
+# an apostrophe in it. Without the quotes Qt then rejects the style sheet, all of it.
 ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons').replace(os.sep, '/')
 
 # The desk (window chrome)
@@ -52,6 +57,8 @@ TITLE_FAMILY = 'UnifrakturMaguntia'
 TEXT_FAMILY = 'EB Garamond'
 HEADING_FAMILY = TEXT_FAMILY
 UI_PIXELS = 16              # Garamond is small on its body: 16 px reads like 14 px of a sans-serif
+SCROLLBAR = 10              # width of a scroll bar, in pixels (the style sheet below uses it)
+PAPER_INSET = 6             # from a paper widget's left and right edge to the paper: room for its shadow
 
 
 def load_fonts():
@@ -100,10 +107,26 @@ CHAIN_SPACING = 92          # pixels between the chain lines of laid paper
 EDGE_TONE = 34              # pixels over which the paper's edges darken
 
 
-def paint_paper(painter: QPainter, rect: QRectF, shadow: bool = True):
+def paint_paper(painter: QPainter, rect: QRectF, shadow: bool = True, exposed: Optional[QRectF] = None):
     """A sheet of laid paper lying on the desk: a soft shadow, the paper tone, the faint vertical chain
-    lines that the wires of a paper mould leave, and edges a shade darker than the middle."""
+    lines that the wires of a paper mould leave, and edges a shade darker than the middle.
+
+    exposed is the part that needs painting, if only a part does. The composition's paper is many
+    screens long, and filling all of it for every small update is slow; with exposed, only a slice of
+    the paper around that part is drawn, which looks the same there.
+    """
     painter.save()
+    top_edge = bottom_edge = True       # whether the slice that is drawn includes the paper's real ends
+    if exposed is not None:
+        reach = 2.0 * EDGE_TONE         # beyond the exposed part; more than the shadow and the toning reach
+        rect = QRectF(rect)
+        if exposed.top() - reach > rect.top():
+            rect.setTop(exposed.top() - reach)
+            top_edge = False
+        if exposed.bottom() + reach < rect.bottom():
+            rect.setBottom(exposed.bottom() + reach)
+            bottom_edge = False
+        painter.setClipRect(exposed, Qt.ClipOperation.IntersectClip)
     painter.setPen(Qt.PenStyle.NoPen)
     if shadow:
         for spread, alpha in ((14, 14), (8, 24), (3, 44)):
@@ -111,7 +134,7 @@ def paint_paper(painter: QPainter, rect: QRectF, shadow: bool = True):
             painter.drawRoundedRect(rect.adjusted(-spread / 2, -spread / 4, spread / 2, spread), 2 + spread, 2 + spread)
     painter.setBrush(QColor(PAPER))
     painter.drawRoundedRect(rect, 1.5, 1.5)
-    painter.setClipRect(rect)
+    painter.setClipRect(rect, Qt.ClipOperation.IntersectClip)
     painter.setPen(QPen(color(INK, 10), 1.0))
     x = rect.left() + CHAIN_SPACING / 2
     while x < rect.right():
@@ -119,10 +142,13 @@ def paint_paper(painter: QPainter, rect: QRectF, shadow: bool = True):
         x += CHAIN_SPACING
     painter.setPen(Qt.PenStyle.NoPen)
     tone = QColor('#a88b5e')
-    for start, end in ((rect.topLeft(), rect.topLeft() + QPointF(EDGE_TONE, 0)),
-                       (rect.topRight(), rect.topRight() - QPointF(EDGE_TONE, 0)),
-                       (rect.topLeft(), rect.topLeft() + QPointF(0, EDGE_TONE)),
-                       (rect.bottomLeft(), rect.bottomLeft() - QPointF(0, EDGE_TONE))):
+    edges = [(rect.topLeft(), rect.topLeft() + QPointF(EDGE_TONE, 0)),
+             (rect.topRight(), rect.topRight() - QPointF(EDGE_TONE, 0))]
+    if top_edge:
+        edges.append((rect.topLeft(), rect.topLeft() + QPointF(0, EDGE_TONE)))
+    if bottom_edge:
+        edges.append((rect.bottomLeft(), rect.bottomLeft() - QPointF(0, EDGE_TONE)))
+    for start, end in edges:
         gradient = QLinearGradient(start, end)
         tone.setAlpha(34)
         gradient.setColorAt(0, tone)
@@ -148,6 +174,27 @@ def paint_ornament(painter: QPainter, center: QPointF, half_width: float, ink: Q
     for side in (-1, 1):                            # a dot at each end of the rule
         painter.drawEllipse(QPointF(center.x() + side * (half_width + 4), center.y()), 1.4, 1.4)
     painter.restore()
+
+
+def app_icon(font: MusicFont) -> QIcon:
+    """The program's icon, for the title bar and the taskbar: a treble clef in gilt on a walnut tile."""
+    icon = QIcon()
+    for size in (16, 24, 32, 48, 64, 128, 256):
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(WALNUT_RAISED))
+        painter.drawRoundedRect(0, 0, size, size, size * 0.2, size * 0.2)
+        scale = size / 8.6                    # the clef is about 7 staff spaces high
+        painter.translate(size / 2 - 1.34 * scale, size / 2 + 0.85 * scale)
+        painter.scale(scale, scale)
+        painter.setBrush(QColor(GILT))
+        painter.drawPath(font.path('gClef'))
+        painter.end()
+        icon.addPixmap(pixmap)
+    return icon
 
 
 def palette() -> QPalette:
@@ -199,15 +246,15 @@ QComboBox:hover, QSpinBox:hover {{ border-color: {GILT_DARK}; }}
 QComboBox:focus, QSpinBox:focus {{ border-color: {GILT}; }}
 QComboBox:disabled, QSpinBox:disabled {{ color: {TEXT_DISABLED}; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
-QComboBox::down-arrow {{ image: url({ICON_DIR}/down.svg); width: 10px; height: 6px; }}
+QComboBox::down-arrow {{ image: url("{ICON_DIR}/down.svg"); width: 10px; height: 6px; }}
 QSpinBox {{ padding-right: 22px; }}
 QSpinBox::up-button, QSpinBox::down-button {{ subcontrol-origin: border; width: 20px; border: none;
     background: transparent; }}
 QSpinBox::up-button {{ subcontrol-position: top right; }}
 QSpinBox::down-button {{ subcontrol-position: bottom right; }}
 QSpinBox::up-button:hover, QSpinBox::down-button:hover {{ background: {WALNUT_HOVER}; }}
-QSpinBox::up-arrow {{ image: url({ICON_DIR}/up.svg); width: 10px; height: 6px; }}
-QSpinBox::down-arrow {{ image: url({ICON_DIR}/down.svg); width: 10px; height: 6px; }}
+QSpinBox::up-arrow {{ image: url("{ICON_DIR}/up.svg"); width: 10px; height: 6px; }}
+QSpinBox::down-arrow {{ image: url("{ICON_DIR}/down.svg"); width: 10px; height: 6px; }}
 QComboBox QAbstractItemView {{ background: {WALNUT_RAISED}; border: 1px solid {WALNUT_LINE}; outline: none;
     selection-background-color: {GILT}; selection-color: {INK}; padding: 4px; }}
 
@@ -242,7 +289,7 @@ QCheckBox {{ spacing: 9px; }}
 QCheckBox::indicator {{ width: 15px; height: 15px; border: 1px solid {WALNUT_LINE}; border-radius: 2px;
     background: {WALNUT}; }}
 QCheckBox::indicator:hover {{ border-color: {GILT_DARK}; }}
-QCheckBox::indicator:checked {{ background: {GILT}; border-color: {GILT_LIGHT}; image: url({ICON_DIR}/check.svg); }}
+QCheckBox::indicator:checked {{ background: {GILT}; border-color: {GILT_LIGHT}; image: url("{ICON_DIR}/check.svg"); }}
 
 QSlider::groove:horizontal {{ height: 2px; background: {WALNUT_LINE}; }}
 QSlider::sub-page:horizontal {{ background: {GILT_DARK}; }}
@@ -255,17 +302,15 @@ QProgressBar::chunk {{ background: {GILT}; }}
 
 QScrollArea {{ background: transparent; border: none; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
-QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}
+QScrollBar:vertical {{ background: transparent; width: {SCROLLBAR}px; margin: 2px; }}
 QScrollBar::handle:vertical {{ background: {WALNUT_LINE}; border-radius: 3px; min-height: 30px; }}
 QScrollBar::handle:vertical:hover {{ background: {GILT_DARK}; }}
-QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 2px; }}
+QScrollBar:horizontal {{ background: transparent; height: {SCROLLBAR}px; margin: 2px; }}
 QScrollBar::handle:horizontal {{ background: {WALNUT_LINE}; border-radius: 3px; min-width: 30px; }}
 QScrollBar::handle:horizontal:hover {{ background: {GILT_DARK}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: none; }}
 
-QSplitter::handle {{ background: {WALNUT}; }}
-QSplitter::handle:vertical {{ height: 8px; }}
 QStatusBar {{ background: {WALNUT}; color: {TEXT_MUTED}; border-top: 1px solid {WALNUT_LINE}; font-style: italic; }}
 QStatusBar QLabel {{ color: {TEXT_MUTED}; }}
 QMenu {{ background: {WALNUT_RAISED}; border: 1px solid {WALNUT_LINE}; padding: 4px; }}

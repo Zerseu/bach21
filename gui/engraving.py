@@ -170,16 +170,21 @@ def choose_clef(midis: list[int]) -> Clef:
     return BASS if below > len(midis) / 2 else TREBLE
 
 
-def build_events(notes: list[Note], clef: Clef) -> tuple[list[Event], list[list[int]]]:
+def build_events(notes: list[Note], clef: Clef, first_token: int = 0, first_offset: int = 0,
+                 carried: bool = False) -> tuple[list[Event], list[list[int]]]:
     """Splits the notes into written events, then sets ties, accidentals, beams and stem directions.
 
-    Returns the events and the beam groups (each a list of event indexes).
+    Returns the events and the beam groups (each a list of event indexes). The last three arguments
+    are for the end of a longer piece (see extend_layout): first_token is the number its first note
+    has in that piece and first_offset the time it starts at, in ticks, which must be a barline.
+    carried says that this first note is only the rest of a note that began before the barline, so
+    it is written as a tied continuation.
     """
     events: list[Event] = []
-    offset = 0
-    for index, note in enumerate(notes):
+    offset = first_offset
+    for index, note in enumerate(notes, start=first_token):
         remaining = note.ticks
-        first = True
+        first = not (carried and index == first_token)
         while remaining > 0:
             segment = min(remaining, (offset // BAR + 1) * BAR - offset)   # up to the next barline
             for ticks, base, dots in split_value(segment):
@@ -320,6 +325,7 @@ class System:
     bottom: float = 6.0           # lowest point drawn
     y: float = 0.0                # position of the top staff line on the page (set by layout_page)
     content_end: float = 0.0      # x after the last note
+    continues: bool = False       # begins with the tied rest of a note that started on the system before
 
     def add_glyph(self, name: str, x: float, y: float, token: Optional[int]):
         glyph = Glyph(name, x, y, token)
@@ -392,14 +398,21 @@ def _header_width(time_signature: bool) -> float:
 
 
 def layout(notes: list[Note], width: Optional[float] = None, clef: Optional[Clef] = None,
-           final_barline: bool = True, trailing_space: float = 0.0) -> Layout:
+           final_barline: bool = True, trailing_space: float = 0.0, first_token: int = 0,
+           first_offset: int = 0, carry: Optional[Event] = None) -> Layout:
     """Lays the notes out on systems of the given width (in sp), justified like a printed page.
 
     width None puts everything on one system as wide as it needs to be (the seed editor), with
     trailing_space of empty staff after the last note. Pass the clef to keep it fixed while editing.
+
+    The last three arguments are for extend_layout, which engraves only the end of a longer piece:
+    first_token and first_offset say where in the piece the notes start (see build_events), and
+    carry, if the first note is the rest of a note that began on the system before, is that note's
+    last event there. The first system is then not the piece's first and has no time signature.
     """
     clef = clef or choose_clef([n.midi for n in notes if n.midi is not None])
-    events, groups = build_events(notes, clef)
+    opening = first_offset == 0         # the notes start the piece: its first system shows the time signature
+    events, groups = build_events(notes, clef, first_token, first_offset, carried=carry is not None)
     measures = _measures(events)
     widths = [_widths(event) for event in events]
     measure_widths = [sum(widths[i][0] + widths[i][1] for i in measure) for measure in measures]
@@ -412,7 +425,7 @@ def layout(notes: list[Note], width: Optional[float] = None, clef: Optional[Clef
         for m, measure_width in enumerate(measure_widths):
             if lines:
                 used = sum(measure_widths[k] for k in lines[-1]) + BAR_GAP * len(lines[-1])
-                if _header_width(len(lines) == 1) + used + measure_width <= width:
+                if _header_width(opening and len(lines) == 1) + used + measure_width <= width:
                     lines[-1].append(m)
                     continue
             lines.append([m])   # a bar wider than the system still gets a system of its own
@@ -421,7 +434,8 @@ def layout(notes: list[Note], width: Optional[float] = None, clef: Optional[Clef
 
     systems = []
     for number, line in enumerate(lines):
-        header = _header_width(number == 0)
+        first = opening and number == 0
+        header = _header_width(first)
         last = number == len(lines) - 1
         # Justify: the room after each notehead (not the accidentals, not the bar gaps) stretches so the
         # last bar ends at the right edge. The last system is only stretched when it is nearly full.
@@ -433,16 +447,57 @@ def layout(notes: list[Note], width: Optional[float] = None, clef: Optional[Clef
             if flexible > 0 and (not last or flexible / room > 0.75):
                 stretch, justified = max(1.0, room / flexible), True
         system = System(width if justified else 0.0)
-        _draw_system(system, number == 0, line, measures, events, widths, stretch, clef,
+        _draw_system(system, first, line, measures, events, widths, stretch, clef,
                      end_of_piece=last and final_barline, justified=justified, trailing_space=trailing_space)
         systems.append(system)
 
-    _draw_beams_and_ties(systems, events, groups, clef)
+    _draw_beams_and_ties(systems, events, groups, clef, carry)
     for system in systems:
         tokens = sorted(system.boxes)
-        system.first_token = tokens[0] if tokens else (systems[-2].end_token if len(systems) > 1 else 0)
+        system.first_token = tokens[0] if tokens else (systems[-2].end_token if len(systems) > 1 else first_token)
         system.end_token = tokens[-1] + 1 if tokens else system.first_token
     return Layout(systems, events, clef)
+
+
+def extend_layout(page: Layout, notes: list[Note], width: float) -> int:
+    """Brings `page`, the layout of a piece, up to date after notes were added at the piece's end.
+
+    `page` must have been made for the same width, without a final barline (the piece is not finished),
+    from notes that the new list begins with. Bars fill the systems in order, so the added notes can
+    only change the last system and add systems after it. Every system before stays as it is and only
+    the last one and what follows are engraved, which makes updating a growing piece cost the same
+    however long it already is. Afterwards `page` equals layout(notes, width, page.clef,
+    final_barline=False).
+
+    Returns how many systems stayed as they were: those from that index on are new.
+    """
+    keep = len(page.systems) - 1
+    if keep <= 0:
+        whole = layout(notes, width, page.clef, final_barline=False)
+        page.systems, page.events = whole.systems, whole.events
+        return 0
+    # The events of the last system are the last ones in the list; `cut` becomes the first of them.
+    before = page.systems[keep - 1]
+    cut = len(page.events)
+    while page.events[cut - 1].system is not before:
+        cut -= 1
+    first = page.events[cut]                 # it starts at a barline, as every system does
+    rest = notes[first.token:]
+    carry = None
+    if first.continued:
+        # The system begins with the rest of a note that started on the system before (a note held
+        # over the barline): engrave only that rest here, as the continuation of its last event there.
+        carry = page.events[cut - 1]
+        start = cut - 1
+        while start > 0 and page.events[start - 1].token == first.token:
+            start -= 1
+        played = first.offset - page.events[start].offset
+        rest[0] = Note(rest[0].token, rest[0].pitch, rest[0].ticks - played)
+    tail = layout(rest, width, page.clef, final_barline=False,
+                  first_token=first.token, first_offset=first.offset, carry=carry)
+    page.events[cut:] = tail.events
+    page.systems[keep:] = tail.systems
+    return keep
 
 
 def _draw_system(system: System, first: bool, line: list[int], measures: list[list[int]],
@@ -460,6 +515,7 @@ def _draw_system(system: System, first: bool, line: list[int], measures: list[li
         system.add_glyph('timeSig4', x_time, 1.0, None)
         system.add_glyph('timeSig4', x_time, 3.0, None)
     x = _header_width(first)
+    system.continues = bool(line) and events[measures[line[0]][0]].continued
     barlines: list[float] = []
     for k, m in enumerate(line):
         if k > 0:
@@ -552,7 +608,17 @@ def _free_stem_end(event: Event, clef: Clef) -> float:
     return max(y + length, 2.0)
 
 
-def _draw_beams_and_ties(systems: list[System], events: list[Event], groups: list[list[int]], clef: Clef):
+def _tie_place(event: Event, clef: Clef) -> tuple[float, bool]:
+    """Where the tie that leaves a note goes: its height, and whether it curves below the notehead
+    (on the side away from the stem; without a stem, away from the middle of the staff)."""
+    below = event.stem_up if event.has_stem else (event.step < clef.middle_step)
+    return clef.y(event.step) + (0.55 if below else -0.55), below
+
+
+def _draw_beams_and_ties(systems: list[System], events: list[Event], groups: list[list[int]], clef: Clef,
+                         carry: Optional[Event] = None):
+    """Stems, flags, beams and ties. carry is the event on an earlier system that the first event
+    continues (see layout); if a tie leaves it, the end of that tie is drawn in front of the first event."""
     beamed = {i for group in groups for i in group}
     # Stems and flags of unbeamed notes.
     for i, event in enumerate(events):
@@ -626,13 +692,14 @@ def _draw_beams_and_ties(systems: list[System], events: list[Event], groups: lis
                 system._extend(min(top1, top2), max(top1, top2) + BEAM)
 
     # Ties, from the end of a note's symbols to the next notehead; split when they cross systems.
+    if carry is not None and carry.tied_to_next and events:
+        tie_y, below = _tie_place(carry, clef)
+        events[0].system.ties.append(Tie(events[0].x - 1.3, events[0].x - 0.12, tie_y, below, carry.token))
     for i, event in enumerate(events[:-1]):
         if not event.tied_to_next:
             continue
         nxt = events[i + 1]
-        y = clef.y(event.step)
-        below = event.stem_up if event.has_stem else (event.step < clef.middle_step)
-        tie_y = y + (0.55 if below else -0.55)
+        tie_y, below = _tie_place(event, clef)
         head_right = event.x + BOXES[_head_name(event)][2]
         x1 = head_right + (event.dots * (DOT_GAP + 0.4) if event.dots else 0.0) + 0.12
         if nxt.system is event.system:

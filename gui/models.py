@@ -5,6 +5,11 @@ The GUI never trains. It looks for trained note models in bach21data/<composer>/
 
 Loading reads the network's shape from the model file itself (which optional layers it has, its width),
 so a model still loads after config.ini changed. Sampling settings (temperatures) come from the GUI.
+
+A model comes in one of two files. In the project it is the PyTorch file that training wrote
+(note_model.torch), run by model.Worker. The single-file program built by "step 5 - build_exe.bat" has
+no PyTorch; it carries each model as an engine file (note_model.npz) that engine.Engine runs with NumPy
+alone, with the same results. Everything after loading treats the two alike.
 """
 import csv
 import datetime
@@ -15,11 +20,14 @@ from dataclasses import dataclass, field
 from typing import Callable, Optional
 
 from config import DATA_ROOT, ROOT, seed_everything
+from gui import engine
+from gui.program import default_output_folder
 from gui.vocab import REST, Vocabulary
 
 MODEL_PREFIX = 'note_model'           # note_model.torch, plus variants such as note_model_plain.torch
+TORCH_EXTENSION = '.torch'            # a model as training saved it; engine.EXTENSION is the other kind of file
 DEFAULT_MODEL = ('bach', 'violin', '')
-OUTPUT_DIR = os.path.join(ROOT, 'gui', 'output')
+OUTPUT_DIR = default_output_folder(ROOT)
 COMPOSERS = {'bach': 'J. S. Bach', 'mozart': 'W. A. Mozart', 'beethoven': 'L. van Beethoven', 'haydn': 'J. Haydn',
              'handel': 'G. F. Handel', 'vivaldi': 'A. Vivaldi', 'schubert': 'F. Schubert', 'chopin': 'F. Chopin'}
 
@@ -52,9 +60,20 @@ class ModelFile:
     def directory(self) -> str:
         return os.path.dirname(self.path)
 
+    @property
+    def key(self) -> str:
+        """Names the model wherever its file is, for example 'bach/violin/' or 'bach/violin/plain'. The
+        GUI remembers the chosen model by it: the path would not do, since the single-file program
+        unpacks its models into a different temporary folder at every start."""
+        return f'{self.composer}/{self.folder}/{self.variant}'
+
 
 def find_models(data_root: str = DATA_ROOT) -> list[ModelFile]:
-    """Every trained note model under data_root that has its vocabulary next to it, default model first."""
+    """Every trained note model under data_root that has its vocabulary next to it, default model first.
+
+    A model is a PyTorch file or an engine file (see the top of this module). Where a folder has both for
+    the same model, the PyTorch file is the one listed: it is the original.
+    """
     found = []
     if not os.path.isdir(data_root):
         return found
@@ -66,10 +85,16 @@ def find_models(data_root: str = DATA_ROOT) -> list[ModelFile]:
             directory = os.path.join(composer_dir, folder)
             if not os.path.isfile(os.path.join(directory, 'note_vocabulary.json')):
                 continue
+            files: dict[str, str] = {}      # name without extension -> file name
             for name in sorted(os.listdir(directory)):
                 stem, extension = os.path.splitext(name)
-                if extension != '.torch' or not stem.startswith(MODEL_PREFIX) or stem == 'note_model_best':
+                if extension not in (TORCH_EXTENSION, engine.EXTENSION):
                     continue
+                if not stem.startswith(MODEL_PREFIX) or stem == 'note_model_best':
+                    continue
+                if extension == TORCH_EXTENSION or stem not in files:
+                    files[stem] = name
+            for stem, name in files.items():
                 variant = stem[len(MODEL_PREFIX):].lstrip('_')
                 found.append(ModelFile(composer, folder, variant, os.path.join(directory, name)))
     found.sort(key=lambda m: ((m.composer, m.folder, m.variant) != DEFAULT_MODEL, m.composer, m.folder, m.variant))
@@ -80,13 +105,17 @@ def find_models(data_root: str = DATA_ROOT) -> list[ModelFile]:
 class LoadedModel:
     """A model ready to compose with."""
     file: ModelFile
-    worker: object                      # model.Worker (imported lazily, it pulls in PyTorch)
+    # model.Worker for a PyTorch file (model.py is only imported by load_model: it needs PyTorch and
+    # music21), engine.Engine for an engine file. compose() uses what the two have in common: the
+    # sampling settings in `c`, and continuation().
+    worker: object
     vocabulary: Vocabulary
     weights: int
     held_out_loss: Optional[float]      # best validation loss from note_log.csv, if there is one
     context: int                        # tokens the model looks back (number_of_steps)
-    temperature: float                  # defaults from config.ini
-    rhythm_temperature: float
+    # Seeds the random generators before a composition, so that a variation number gives the same piece
+    # every time. The engine has its own, because config.seed_everything also seeds PyTorch.
+    reseed: Callable[[int], None] = seed_everything
 
     def corpus_phrase(self, length: int = 16, rng: Optional[random.Random] = None, flowing: bool = False) -> list[str]:
         """A random phrase of real music from the model's training file (note_input.txt): `length` tokens
@@ -119,7 +148,13 @@ class LoadedModel:
 
 
 def load_model(file: ModelFile) -> LoadedModel:
-    """Loads a model for composing. Slow the first time (imports PyTorch); call it off the GUI thread."""
+    """Loads a model for composing. Call it off the GUI thread: reading the weights takes a moment, and
+    where model.py is not loaded yet (the GUI loads it during its start) the first call imports music21."""
+    if file.path.endswith(engine.EXTENSION):
+        # An engine file holds everything about the model, the vocabulary included.
+        network = engine.Engine.load(file.path)
+        return LoadedModel(file, network, Vocabulary(network.words), network.weights, _best_loss(file.directory),
+                           network.c['number_of_steps'], reseed=engine.seed)
     import torch
     from model import Worker
 
@@ -139,8 +174,7 @@ def load_model(file: ModelFile) -> LoadedModel:
 
     with open(os.path.join(file.directory, 'note_vocabulary.json'), 'rt') as handle:
         vocabulary = Vocabulary(json.load(handle))
-    return LoadedModel(file, worker, vocabulary, weights, _best_loss(file.directory), c['number_of_steps'],
-                       c['temperature'], c['rhythm_temperature'] or 1.0)
+    return LoadedModel(file, worker, vocabulary, weights, _best_loss(file.directory), c['number_of_steps'])
 
 
 def _best_loss(directory: str) -> Optional[float]:
@@ -158,7 +192,7 @@ def _best_loss(directory: str) -> Optional[float]:
 class Settings:
     """Everything that decides a composition, besides the model and the seed phrase."""
     length: int = 1000                  # new notes (and rests) to write
-    variation: int = 0                  # random seed: the same settings and variation give the same piece
+    variation: int = 1                  # random seed: the same settings and variation give the same piece
     temperature: float = 0.8            # pitch temperature
     rhythm_temperature: float = 1.0     # rest/duration temperature
     tempo: int = 96                     # quarter notes per minute, for the files and for playback
@@ -193,7 +227,7 @@ def compose(loaded: LoadedModel, seed: list[str], settings: Settings,
     worker.c['rhythm_temperature'] = settings.rhythm_temperature
     worker.c['top_p'] = 1.0
     worker.c['motif_threshold'] = 0.0
-    seed_everything(settings.variation)
+    loaded.reseed(settings.variation)
     generated = []
     stopped = False
     for token in worker.continuation(seed, settings.length):
@@ -239,9 +273,17 @@ def write_files(composition: Composition, folder: str = OUTPUT_DIR) -> dict[str,
 
 def read_seed_file(path: str) -> list[str]:
     """Seed tokens from a file: a JSON record written by write_files (its seed phrase) or a text file of
-    tokens separated by spaces, such as note_output.txt."""
-    with open(path, 'rt') as file:
+    tokens separated by spaces, such as note_output.txt.
+
+    Raises OSError or ValueError (which covers broken JSON and files that are not text) when the file
+    cannot be read as either. Whether the tokens are notes the model knows is for the caller to check.
+    """
+    with open(path, 'rt', encoding='utf-8') as file:
         text = file.read()
     if path.lower().endswith('.json'):
-        return list(json.loads(text).get('seed', []))
+        record = json.loads(text)
+        seed = record.get('seed') if isinstance(record, dict) else None
+        if not isinstance(seed, list):
+            raise ValueError('This JSON file is not the record of a bach21 composition: it has no seed phrase.')
+        return [str(token) for token in seed]
     return text.split()

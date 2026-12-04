@@ -11,6 +11,7 @@ Nothing here imports music21 or PyTorch, so it is fast to import and easy to tes
 """
 import re
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Iterable, Optional
 
 TICKS_PER_QUARTER = 8          # one tick is a 32nd note
@@ -72,7 +73,6 @@ NOTE_NAMES = {1: '32nd', 2: '16th', 3: 'dotted 16th', 4: 'eighth', 6: 'dotted ei
 
 def duration_label(ticks: int) -> str:
     """A duration as a fraction of a whole note, the way musicians count: 4 ticks -> '1/8', 32 -> '1'."""
-    from fractions import Fraction
     value = Fraction(ticks, 32)
     return str(value.numerator) if value.denominator == 1 else f'{value.numerator}/{value.denominator}'
 
@@ -119,6 +119,7 @@ class Vocabulary:
 
     def __init__(self, words: Iterable[str]):
         self.words: list[str] = list(words)
+        self._known: frozenset[str] = frozenset(self.words)
         self._tokens: dict[tuple[Optional[int], int], str] = {}   # (MIDI or None for a rest, ticks) -> token
         self.spelling: dict[int, Pitch] = {}                     # MIDI -> the vocabulary's pitch
         for word in self.words:
@@ -134,7 +135,7 @@ class Vocabulary:
         return len(self.words)
 
     def __contains__(self, token: str) -> bool:
-        return token in self.words
+        return token in self._known
 
     def token(self, midi: Optional[int], ticks: int) -> Optional[str]:
         """The token for a pitch (None = rest) and a duration, or None if the model does not know it."""

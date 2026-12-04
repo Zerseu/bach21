@@ -24,9 +24,12 @@ from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
 
 from config import Config, log, seed_everything
-from data import REST_TOKEN, generate_input, generate_output, get_dir, split_note_token
+from data import generate_input, generate_output, get_dir
 from motifs import motif_continuation, query_all_motifs
 from network import DEVICE, TorchModule
+# Drawing a token from the network's scores is in sampling.py, which does not need PyTorch, so that the
+# GUI's single-file program (which has none) uses the very same code.
+from sampling import pitch_rows, sample, sample_staged
 from sequences import (IGNORE_INDEX, RandomWindows, build_vocabulary, extra_sentences, generate_xy,
                        note_token_features, read_sentences, split_data, transpose_sentences)
 
@@ -323,9 +326,7 @@ class Worker:
         pitches of the vocabulary (the rest counts as a pitch), and the row of the rest (-1 if the
         vocabulary has no rest token). Used by the staged sampling in draw() and by evaluate.py."""
         if self._pitch_rows is None:
-            names = [split_note_token(self.map_reverse[idx])[0] for idx in range(self.vocabulary_size)]
-            rows = {name: row for row, name in enumerate(sorted(set(names)))}
-            self._pitch_rows = (np.array([rows[name] for name in names]), rows.get(REST_TOKEN, -1))
+            self._pitch_rows = pitch_rows([self.map_reverse[idx] for idx in range(self.vocabulary_size)])
         return self._pitch_rows
 
     def draw(self, logits: torch.Tensor) -> tuple[float, int]:
@@ -353,87 +354,6 @@ class Worker:
             if continuation is not None:
                 return continuation
         return token
-
-
-def sample(logits: torch.Tensor, temperature: float = 1.0, top_p: float = 1.0) -> tuple[float, int]:
-    """Temperature sampling from logits of shape (1, vocabulary), optionally restricted to the smallest set
-    of tokens whose probabilities add up to top_p (nucleus sampling). Returns (top probability, token id)."""
-    # Softmax in float64 (subtracting the maximum keeps exp from overflowing); temperatures below 1 make
-    # the distribution sharper, above 1 flatter. prob_max is measured after the temperature is applied.
-    pred = logits.detach().numpy().astype(np.float64)[0] / temperature
-    pred = np.exp(pred - np.max(pred))
-    pred = pred / np.sum(pred)
-    prob_max = float(np.max(pred))
-    if top_p < 1.0:
-        order = np.argsort(-pred)
-        keep = order[:int(np.searchsorted(np.cumsum(pred[order]), top_p)) + 1]
-        nucleus = np.zeros_like(pred)
-        nucleus[keep] = pred[keep]
-        pred = nucleus / np.sum(nucleus)
-    return prob_max, int(np.random.choice(len(pred), p=pred))
-
-
-def _sharpen(probabilities: np.ndarray, temperature: float) -> np.ndarray:
-    """Applies a temperature to probabilities: p ** (1 / temperature), renormalised. Below 1 the likely
-    choices become likelier, above 1 the distribution flattens; zero entries stay zero."""
-    # Dividing by the largest entry first keeps it at exactly 1, so a low temperature cannot round
-    # every entry down to zero.
-    powered = np.power(probabilities / np.max(probabilities), 1.0 / temperature)
-    return powered / np.sum(powered)
-
-
-def sample_staged(logits: torch.Tensor, token_pitch: np.ndarray, rest_row: int, temperature: float = 1.0,
-                  rhythm_temperature: float = 1.0, top_p: float = 1.0) -> tuple[float, int]:
-    """Samples a note token in three stages, so that melody and rhythm can have different temperatures.
-
-    One temperature for whole tokens cannot serve both: low enough to keep the melody in key, it makes
-    the rhythm monotonous and lets pieces lock into a loop. The stages regroup the model's own
-    probabilities P(token) by the chain rule:
-
-    1. Rest or note? P(rest) is the summed probability of the rest tokens. A rhythmic decision, so it
-       uses rhythm_temperature.
-    2. For a note, which pitch? P(pitch) is the summed probability of all tokens with that pitch. It
-       uses `temperature`, and optionally only the top_p nucleus of pitches.
-    3. How long? P(token) among the tokens of the chosen pitch (or the rest tokens), at
-       rhythm_temperature.
-
-    logits: (1, vocabulary). token_pitch and rest_row: see Worker.pitch_rows.
-    Returns (top probability, token id). The top probability is that of the most likely whole token at
-    `temperature`, as sample() returns it, so motif_threshold means the same with both.
-    """
-    scaled = logits.detach().numpy().astype(np.float64)[0]
-    token_probability = np.exp(scaled - np.max(scaled))
-    token_probability = token_probability / np.sum(token_probability)             # P(token) at temperature 1
-    prob_max = float(np.max(_sharpen(token_probability, temperature)))
-    pitch_probability = np.bincount(token_pitch, weights=token_probability)       # P(pitch), rest included
-
-    # Stage 1: rest or note.
-    is_rest = False
-    if rest_row >= 0:
-        rest = min(max(float(pitch_probability[rest_row]), 0.0), 1.0)
-        rest_or_note = _sharpen(np.array([rest, 1.0 - rest]), rhythm_temperature)
-        is_rest = bool(np.random.random() < rest_or_note[0])
-
-    # Stage 2: the pitch.
-    if is_rest:
-        row = rest_row
-    else:
-        notes = pitch_probability.copy()
-        if rest_row >= 0:
-            notes[rest_row] = 0.0
-        notes = _sharpen(notes / np.sum(notes), temperature)
-        if top_p < 1.0:
-            order = np.argsort(-notes)
-            keep = order[:int(np.searchsorted(np.cumsum(notes[order]), top_p)) + 1]
-            nucleus = np.zeros_like(notes)
-            nucleus[keep] = notes[keep]
-            notes = nucleus / np.sum(nucleus)
-        row = int(np.random.choice(len(notes), p=notes))
-
-    # Stage 3: the duration, among the tokens that have the chosen pitch.
-    candidates = np.flatnonzero(token_pitch == row)
-    durations = _sharpen(token_probability[candidates] / np.sum(token_probability[candidates]), rhythm_temperature)
-    return prob_max, int(candidates[np.random.choice(len(candidates), p=durations)])
 
 
 def make_scheduler(optimizer: AdamW, lr_schedule: str, warmup_steps: int, total_steps: int) -> Optional[LambdaLR]:

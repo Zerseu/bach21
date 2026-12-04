@@ -40,6 +40,11 @@ pattern_pointers (experimental, off in config.ini)
     - "the duration from k tokens ago again": added to all tokens with that duration.
     Extra weights: 3 * POINTER_SPAN * (H + 1), about 7k. It lowers the held-out loss a little (0.03
     nats), but the generated music did not get better (see docs/results.md).
+
+The GUI's single-file program (gui/README.md) has no PyTorch and runs a trained network from a second
+copy of forward(), written with NumPy: gui/engine.py. A change to the layers or to forward() has to be
+made there as well. It cannot be forgotten unnoticed: gui/tests/test_program.py and the build of the
+program compare the two on every option and stop when their scores differ.
 """
 from typing import Optional
 

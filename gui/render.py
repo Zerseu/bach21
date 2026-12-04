@@ -10,7 +10,7 @@ from typing import Callable, Optional
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QFont, QFontDatabase, QPainter, QPainterPath, QPen, QPolygonF, QTransform
 
-from gui.engraving import BEAM, GLYPHS, System
+from gui.engraving import BEAM, BOXES, DOT_GAP, GLYPHS, System, split_value
 
 FONT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fonts')
 _REFERENCE_PIXELS = 100.0          # glyph outlines are made at this font size: 4 staff spaces = 100 px
@@ -99,7 +99,6 @@ def paint_system(painter: QPainter, system: System, font: MusicFont, color_of: C
 def paint_duration(painter: QPainter, font: MusicFont, ticks: int, rest: bool, rect: QRectF, color: QColor):
     """A note (or rest) value as a small picture, for buttons and menus: a single symbol when the length
     has one (a dotted quarter), otherwise tied symbols (a quarter tied to a 16th). Scaled to fit rect."""
-    from gui.engraving import BOXES, DOT_GAP, split_value
     parts = split_value(ticks)
     items = []        # (glyph name, x, y) in sp, notehead baseline at y = 0
     stems = []        # (x, y1, y2)

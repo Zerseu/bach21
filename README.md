@@ -54,6 +54,10 @@ You need [Python](https://www.python.org/downloads/) 3.11 or newer. Then, in the
    `bach21data\bach\violin\midi_output.mid` and `xml_output.musicxml`.
 4. Or double-click **`gui\step 4 - run_gui.bat`** to compose in a window: write the opening on a staff,
    let the model continue it, see the result as sheet music and play it. See [gui/README.md](gui/README.md).
+5. To have that window as one program file that runs on any Windows PC, without Python and without
+   this project, double-click **`gui\step 5 - build_exe.bat`**. It builds `gui\dist\bach21.exe` (about
+   40 MB) with the trained models inside. See
+   [gui/README.md](gui/README.md#the-single-file-program).
 
 The first time one of these scripts runs, it creates a virtual environment in your user folder, at
 `%USERPROFILE%\.venvs\bach21` (for example `C:\Users\<you>\.venvs\bach21`), and installs everything from
@@ -92,7 +96,8 @@ folder and run a script again with it set.
 2. Creates the virtual environment if `python.exe` is not in it yet.
 3. Installs `requirements.txt` when the environment has never been set up, when `requirements.txt`
    differs from the copy saved after the last install (`requirements.installed` in the environment
-   folder), or when one of the packages fails to import.
+   folder), or when one of the packages is missing. (The packages are looked up, not imported, so
+   this check takes a fraction of a second.)
 4. Sets `VENV_PYTHON` and `VENV_DIR` for the step that called it.
 
 ## Running from Python directly (any OS)
@@ -202,7 +207,7 @@ instruments.
 5. **Training** (`model.py`). AdamW with weight decay and dropout for 6 epochs. The learning rate
    warms up briefly and then falls to zero along a cosine curve. After every epoch the model is tested
    on the validation parts, and the one with the lowest validation loss is kept.
-6. **Generation** (`model.py`, `generate.py`). The model is primed with 128 real notes from a random place
+6. **Generation** (`model.py`, `sampling.py`, `generate.py`). The model is primed with 128 real notes from a random place
    in the corpus and then samples one token at a time: first whether it is a rest or a note, then the
    pitch (temperature 0.8), then the duration (rhythm temperature 1.0). Melody and rhythm have separate
    temperatures because the melody needs the lower one to stay in key and the rhythm the higher one to
@@ -214,8 +219,8 @@ instruments.
 
 | File | What it does |
 | --- | --- |
-| `step 1 - setup_venv.bat` | Creates the venv in `%USERPROFILE%\.venvs\bach21` and installs the dependencies; steps 2 to 4 run it too |
-| `step 2 - train_bach_violin.bat`, `step 3 - generate_bach_violin.bat` | Windows entry points (see above); the GUI's is `gui\step 4 - run_gui.bat` |
+| `step 1 - setup_venv.bat` | Creates the venv in `%USERPROFILE%\.venvs\bach21` and installs the dependencies; steps 2 to 5 run it too |
+| `step 2 - train_bach_violin.bat`, `step 3 - generate_bach_violin.bat` | Windows entry points (see above); the GUI's are `gui\step 4 - run_gui.bat` and `gui\step 5 - build_exe.bat` |
 | `train.py`, `generate.py` | Command-line training and generation |
 | `evaluate.py` | Held-out loss of a trained model and a comparison of generated with real music |
 | `gui/` | A window for composing: seed phrase editor, live sheet music, playback ([gui/README.md](gui/README.md)) |
@@ -225,7 +230,8 @@ instruments.
 | `data.py` | Cache to token files, and generated tokens to MIDI / MusicXML |
 | `sequences.py` | Train/validation split, transposition, extra parts, vocabulary, training windows, pitch and duration of each token |
 | `network.py` | The PyTorch network, with its music-aware embedding and output layers |
-| `model.py` | Training loop, sampling, and the `Worker` class that ties one model's files together |
+| `model.py` | Training loop, generation, and the `Worker` class that ties one model's files together |
+| `sampling.py` | Draws the next token from the network's scores: temperatures, staged sampling, nucleus sampling. NumPy only, so the GUI's single-file program, which has no PyTorch, uses the same code |
 | `motifs.py` | Frequent corpus motifs and the optional motif fallback while sampling (off for `[note]`) |
 | `lora.py` | LoRA adapters for fine-tuning a trained model (off by default) |
 | `entropy.py` | Entropy analysis of the corpus pitch sequences: `python entropy.py bach violin` |
