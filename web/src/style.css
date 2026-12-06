@@ -1,0 +1,568 @@
+/*
+  bach21 web page: the look of the GUI (gui/theme.py), after the source of the music, Bach's autograph of
+  the works for solo violin (1720). The page is a walnut writing desk; the music is written in brown
+  iron-gall ink on laid paper; the notes you write are in Prussian blue, so they stand apart from the
+  model's; gilt marks actions and whatever is selected or playing. Text is EB Garamond, a revival of the
+  type of the period, with a true italic; the Fraktur of German title pages is kept for the wordmark.
+*/
+
+@font-face {
+  font-family: 'EB Garamond';
+  src: url('fonts/EBGaramond.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'EB Garamond';
+  src: url('fonts/EBGaramond-Italic.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'UnifrakturMaguntia';
+  src: url('fonts/UnifrakturMaguntia.woff2') format('woff2');
+  font-display: swap;
+}
+
+:root {
+  /* The desk */
+  --walnut: #221a14;
+  --walnut-raised: #2b221b;
+  --walnut-line: #463729;
+  --walnut-hover: #382c22;
+  --text: #efe5cf;
+  --text-muted: #ab9a80;
+  --text-disabled: #6f6253;
+  --gilt: #c89c50;
+  --gilt-light: #ddb978;
+  --gilt-dark: #8e6b33;
+  /* The paper */
+  --paper: #f4ebd8;
+  --paper-shade: #e8dcc2;
+  --paper-line: #d2c09e;
+  --paper-muted: #8b7860;
+  --gilt-wash: #eedcb0;
+  --ink: #2a1d14;
+  --staff: #56443a;
+  --seed-ink: #1c4471;
+  --error: #a3402a;
+  --error-on-walnut: #e6a48f;
+  /* The keyboard */
+  --key-white: #f7f0e1;
+  --key-black: #21180f;
+  --key-disabled: #cdbfa5;
+  --key-black-disabled: #76695b;
+  --key-edge: #1a120c;
+  --key-label: #806d56;
+
+  --text-font: 'EB Garamond', Garamond, 'Times New Roman', serif;
+  --title-font: 'UnifrakturMaguntia', 'EB Garamond', serif;
+  --side-width: 310px;
+  --sp: 7.5px;             /* staff space of the composition, set by score.js */
+  --bar-height: 64px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--walnut);
+  color: var(--text);
+  font-family: var(--text-font);
+  font-size: 17px;
+  line-height: 1.45;
+  font-variant-numeric: lining-nums;
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--bar-height) + 12px);
+}
+body { margin: 0; min-height: 100vh; }
+h1, h2, h3 { font-weight: 500; margin: 0; font-variant-numeric: oldstyle-nums; }
+p { margin: 0; }
+a { color: var(--gilt-light); }
+a:hover { color: var(--text); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--gilt); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.skip {
+  position: absolute; left: 12px; top: -60px; z-index: 50;
+  background: var(--gilt); color: var(--ink); padding: 8px 14px; border-radius: 3px; text-decoration: none;
+}
+.skip:focus { top: 12px; }
+
+/* ----- the bar across the top: wordmark, model, facts */
+
+.bar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 22px;
+  min-height: var(--bar-height); padding: 8px 24px;
+  background: var(--walnut); border-bottom: 1px solid var(--walnut-line);
+}
+.wordmark { font-family: var(--title-font); font-weight: 400; font-size: 38px; line-height: 1; }
+.wordmark a { color: var(--gilt); text-decoration: none; }
+.wordmark a:hover { color: var(--gilt-light); }
+.tagline { font-style: italic; color: var(--text-muted); font-size: 16px; margin-left: -10px; }
+.model-choice { display: flex; align-items: center; gap: 10px; color: var(--text-muted); }
+.facts { display: flex; flex-wrap: wrap; gap: 0 1.4em; color: var(--text-muted); font-size: 16px; }
+.facts b { color: var(--text); font-weight: 600; }
+.fact { white-space: nowrap; }
+.facts .warn { color: var(--error-on-walnut); }
+.bar-link { margin-left: auto; font-style: italic; font-size: 16px; color: var(--text-muted); }
+.bar-link:hover { color: var(--gilt-light); }
+
+select, input[type="number"] {
+  background: var(--walnut); border: 1px solid var(--walnut-line); border-radius: 3px;
+  padding: 4px 8px; min-height: 32px;
+}
+select { min-width: 230px; padding-right: 28px; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ab9a80' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; }
+select:hover, input[type="number"]:hover { border-color: var(--gilt-dark); }
+select:focus, input[type="number"]:focus { border-color: var(--gilt); outline: none; }
+select:disabled, input:disabled { color: var(--text-disabled); }
+select option { background: var(--walnut-raised); color: var(--text); }
+
+/* ----- the desk: sidebar and music column */
+
+.desk {
+  display: grid;
+  grid-template-columns: var(--side-width) minmax(0, 1fr);
+  align-items: start;
+}
+.side {
+  position: sticky; top: var(--bar-height);
+  max-height: calc(100vh - var(--bar-height)); overflow-y: auto;
+  background: var(--walnut-raised); border-right: 1px solid var(--walnut-line);
+  padding: 18px 22px 28px;
+  scrollbar-width: thin; scrollbar-color: var(--walnut-line) transparent;
+  align-self: stretch;
+}
+.panel + .panel { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--walnut-line); }
+.panel h2 { font-size: 23px; margin-bottom: 12px; }
+.muted { color: var(--text-muted); }
+
+.fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: center; }
+.field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.field input { width: 100%; min-width: 0; }
+.field .unit { color: var(--text-muted); white-space: nowrap; }
+.field.with-button input { flex: 1; }
+
+.slider { display: grid; grid-template-columns: 1fr auto; align-items: center; margin-top: 16px; }
+.slider output { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.slider input { grid-column: 1 / -1; }
+.caption { grid-column: 1 / -1; color: var(--text-muted); font-style: italic; font-size: 15px; margin-top: 2px; }
+
+input[type="range"] { -webkit-appearance: none; appearance: none; background: transparent; width: 100%; height: 22px; margin: 4px 0 0; }
+input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--walnut-line); }
+input[type="range"]::-moz-range-track { height: 2px; background: var(--walnut-line); }
+input[type="range"]::-moz-range-progress { height: 2px; background: var(--gilt-dark); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 16px; height: 16px; margin-top: -7px; border-radius: 50%;
+  background: var(--gilt); border: 2px solid var(--walnut-raised);
+}
+input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--gilt); border: 2px solid var(--walnut-raised); }
+input[type="range"]:hover::-webkit-slider-thumb { background: var(--gilt-light); }
+input[type="range"]:focus-visible { outline-offset: 0; }
+
+.check { display: flex; align-items: center; gap: 9px; margin-top: 18px; cursor: pointer; }
+.check input { appearance: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--walnut-line); border-radius: 2px; background: var(--walnut); display: grid; place-content: center; }
+.check input:hover { border-color: var(--gilt-dark); }
+.check input:checked { background: var(--gilt); border-color: var(--gilt-light); }
+.check input:checked::after { content: ''; width: 9px; height: 5px; border: solid var(--ink); border-width: 0 0 2px 2px; transform: translateY(-1px) rotate(-45deg); }
+
+button.tool, button.link, button.primary { cursor: pointer; }
+.tool {
+  background: transparent; border: 1px solid var(--walnut-line); border-radius: 3px; padding: 5px 13px;
+  min-height: 34px; white-space: nowrap;
+}
+.tool:hover:not(:disabled) { background: var(--walnut-hover); border-color: var(--gilt-dark); color: var(--gilt-light); }
+.tool:active:not(:disabled) { background: var(--walnut); }
+.tool:disabled { color: var(--text-disabled); border-color: #352a21; cursor: default; }
+
+.primary {
+  display: block; width: 100%; margin-top: 20px; padding: 8px 14px;
+  background: var(--gilt); color: var(--ink); border: 1px solid var(--gilt-light); border-radius: 3px;
+  font-size: 20px; font-weight: 600; letter-spacing: 1px;
+}
+.primary:hover:not(:disabled) { background: var(--gilt-light); }
+.primary:active:not(:disabled) { background: var(--gilt-dark); }
+.primary:disabled { background: var(--walnut-hover); color: var(--text-disabled); border-color: var(--walnut-line); cursor: default; }
+/* While composing the button reads "Stop", outlined; its own hover keeps the word readable under the
+   pointer (the gilt hover of Compose would hide gilt letters). */
+.primary.is-stop { background: transparent; color: var(--gilt-light); border-color: var(--gilt); }
+.primary.is-stop:hover:not(:disabled), .primary.is-stop:active:not(:disabled) { background: var(--walnut-hover); color: var(--gilt-light); }
+
+progress { display: block; width: 100%; height: 2px; margin-top: 8px; border: none; appearance: none; background: var(--walnut-line); }
+progress::-webkit-progress-bar { background: var(--walnut-line); }
+progress::-webkit-progress-value { background: var(--gilt); }
+progress::-moz-progress-bar { background: var(--gilt); }
+.progress-text { margin-top: 8px; color: var(--text-muted); min-height: 1.45em; }
+
+.link { display: block; background: none; border: none; padding: 2px 0; color: var(--gilt-light); text-align: left; }
+.link:hover:not(:disabled) { color: var(--text); text-decoration: underline; }
+.link:disabled { color: var(--text-disabled); cursor: default; }
+.files .muted { margin-bottom: 8px; overflow-wrap: anywhere; }
+.volume { display: grid; gap: 2px; margin-top: 10px; color: var(--text-muted); }
+
+/* ----- the music column */
+
+.music { padding: 20px 34px 10px; max-width: 1310px; width: 100%; justify-self: center; }
+.head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 14px; margin: 0 6px 10px; }
+.head h2 { font-size: 27px; line-height: 1.1; }
+.head .count { color: var(--text-muted); margin-bottom: 2px; flex: 1; min-width: 120px; }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.zoom { display: inline-flex; }
+.zoom .tool { min-width: 36px; padding: 5px 0; }
+.zoom .tool:first-child { border-radius: 3px 0 0 3px; }
+.zoom .tool:last-child { border-radius: 0 3px 3px 0; margin-left: -1px; }
+
+.score-panel { margin-top: 30px; }
+
+/* Laid paper: the paper tone, faint vertical chain lines (the wires of the paper mould), and edges a
+   shade darker than the middle; a soft shadow where it lies on the desk. */
+.paper {
+  position: relative;
+  margin: 0 6px;
+  border-radius: 2px;
+  color: var(--ink);
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(to right, rgba(168, 139, 94, 0.13), rgba(168, 139, 94, 0) 34px),
+    linear-gradient(to left, rgba(168, 139, 94, 0.13), rgba(168, 139, 94, 0) 34px),
+    linear-gradient(to bottom, rgba(168, 139, 94, 0.13), rgba(168, 139, 94, 0) 34px),
+    linear-gradient(to top, rgba(168, 139, 94, 0.13), rgba(168, 139, 94, 0) 34px),
+    repeating-linear-gradient(to right, transparent 0 45.5px, rgba(42, 29, 20, 0.045) 45.5px 46.5px, transparent 46.5px 92px);
+  box-shadow: 0 1px 2px rgba(12, 7, 3, 0.25), 0 4px 10px rgba(12, 7, 3, 0.2), 0 10px 26px rgba(12, 7, 3, 0.12);
+}
+
+/* The seed phrase */
+.values { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 6px 10px; }
+.values .gap { width: 6px; }
+.value-button {
+  display: inline-grid; place-items: center; min-width: 40px; height: 46px; padding: 2px;
+  background: var(--paper); color: var(--ink); border: 1px solid var(--paper-line); border-radius: 3px; cursor: pointer;
+}
+.value-button.other { padding: 2px 12px; }
+.value-button.wide { min-width: 74px; height: 44px; }
+.value-button:hover:not(:disabled) { background: #f8f1e2; border-color: var(--gilt); }
+.value-button[aria-pressed="true"], .value-button.is-on { background: var(--gilt-wash); border: 2px solid var(--gilt-dark); }
+.value-button:disabled { background: #b9ab92; border-color: #a6987f; color: var(--paper-muted); cursor: default; }
+.value-button svg { display: block; }
+.dots { display: flex; gap: 4px; }
+.dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+
+.seed-paper { padding: 12px 14px 12px; }
+.staff-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--paper-line) transparent; }
+/* touch-action: a finger may scroll the staff sideways and the page up and down; a tap writes a note
+   (seed.js waits for the finger to come up), and a double tap does not zoom the page. */
+.staff-area { display: inline-block; min-width: 100%; outline: none; cursor: crosshair; touch-action: manipulation; border-radius: 3px; }
+.staff-area:focus-visible { box-shadow: 0 0 0 2px var(--gilt) inset; }
+.staff-svg { display: block; overflow: visible; }
+.is-disabled .staff-area { cursor: default; }
+/* The keyboard scrolls sideways on its own when a phone is too narrow for keys a finger can hit;
+   auto margins centre it when it fits without cutting off its left end when it does not. */
+.keyboard { padding: 6px 10px 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--paper-line) transparent; }
+.keys { display: block; margin: 0 auto; }
+.key rect { stroke: var(--key-edge); stroke-width: 1; cursor: pointer; }
+.key.white rect { fill: var(--key-white); }
+.key.black rect { fill: var(--key-black); }
+.key.white.is-unknown rect { fill: var(--key-disabled); }
+.key.black.is-unknown rect { fill: var(--key-black-disabled); }
+.key.white:hover:not(.is-unknown) rect { fill: var(--gilt-wash); }
+.key.black:hover:not(.is-unknown) rect { fill: var(--gilt-dark); }
+.key.is-marked rect { fill: var(--gilt) !important; }
+.key text { font: italic 12px var(--text-font); fill: var(--key-label); text-anchor: middle; pointer-events: none; }
+.keyboard.is-disabled .key rect { cursor: default; }
+
+/* The buttons for a selected note are for touch screens, which have no arrow keys, no Delete and no
+   right mouse button. With a mouse and a keyboard all of that is at hand (the hint line says how), and
+   the bar would only push the composition down each time a note is selected. */
+.edit-bar { display: none; flex-wrap: wrap; gap: 6px; margin: 10px 6px 0; }
+@media (pointer: coarse) {
+  .edit-bar { display: flex; }
+}
+.hint { margin: 8px 8px 0; color: var(--text-muted); font-style: italic; font-size: 16px; min-height: 2.9em; }
+.hint.is-error { color: var(--error-on-walnut); font-style: normal; }
+
+/* Engraved music (render.js): glyphs are filled, lines stroked, in the colour of their class. */
+svg .staff { fill: var(--staff); }
+svg line.staff { stroke: var(--staff); }
+svg .ink { fill: var(--ink); }
+svg line.ink { stroke: var(--ink); }
+svg .seed { fill: var(--seed-ink); }
+svg line.seed { stroke: var(--seed-ink); }
+svg .chosen { fill: var(--gilt-dark); }
+svg line.chosen { stroke: var(--gilt-dark); }
+svg .pencil { fill: rgba(42, 29, 20, 0.2); }
+svg line.pencil { stroke: rgba(42, 29, 20, 0.2); }
+svg .mark-selected { fill: rgba(200, 156, 80, 0.26); }
+svg .mark-playing { fill: rgba(200, 156, 80, 0.53); }
+svg .mark-hover { fill: none; stroke: rgba(200, 156, 80, 0.8); stroke-width: 0.12; }
+.staff-svg .mark-selected { fill: rgba(200, 156, 80, 0.28); }
+.staff-svg .mark-playing { fill: rgba(200, 156, 80, 0.55); }
+.staff-svg .caret { stroke: var(--gilt); stroke-width: 0.14; stroke-linecap: round; }
+.staff-area.has-focus .caret { stroke-width: 0.22; animation: blink 1.06s step-end infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.staff-svg .ghost { fill: rgba(200, 156, 80, 0.82); stroke: rgba(200, 156, 80, 0.82); }
+.staff-svg .ghost use, .staff-svg .ghost text { stroke: none; }
+.staff-svg .ghost text { fill: var(--gilt-dark); font: italic 1.4px var(--text-font); }
+.staff-svg .ghost.is-unknown { fill: rgba(163, 64, 42, 0.78); stroke: rgba(163, 64, 42, 0.78); }
+.staff-svg .ghost.is-unknown text { fill: var(--error); }
+.staff-svg .empty-text { fill: var(--paper-muted); font: italic 19px var(--text-font); }
+
+/* The composition */
+.score-paper { padding: 24px 56px 40px; min-height: 420px; }
+.systems svg.system { display: block; overflow: visible; cursor: pointer; }
+.score-header { text-align: center; padding-top: 2px; }
+.score-title { font-size: 40px; font-weight: 500; line-height: 1.2; color: var(--ink); }
+.ornament { display: block; width: 200px; height: 12px; margin: 10px auto 6px; overflow: visible; }
+.ornament line { stroke: rgba(42, 29, 20, 0.67); stroke-width: 0.9; }
+.ornament path, .ornament circle { fill: rgba(42, 29, 20, 0.67); }
+.score-subtitle { font-style: italic; font-size: 21px; }
+.score-credit { font-style: italic; font-size: 17px; color: var(--staff); text-align: right; margin-top: 10px; }
+.tempo { text-align: left; margin-top: 8px; font-size: calc(var(--sp) * 2.5); line-height: 1.2; }
+.tempo-word { font-weight: 700; }
+.metronome { display: inline-flex; align-items: baseline; gap: 0.25em; margin-left: 0.6em; font-size: 0.9em; }
+.met-note { height: 1.15em; width: auto; align-self: center; transform: translateY(-0.12em); }
+
+/* The title page: the splash screen of the page, until there is a composition */
+.title-page { text-align: center; padding: 26px 0 10px; position: relative; }
+.title-page::before {
+  content: ''; position: absolute; inset: -10px -36px -24px;
+  border: 1.7px solid rgba(42, 29, 20, 0.68); outline: 0.7px solid rgba(42, 29, 20, 0.58); outline-offset: -6px;
+  pointer-events: none;
+}
+.title-wordmark { font-family: var(--title-font); font-size: 76px; line-height: 1.15; color: var(--ink); }
+.title-line { font-style: italic; font-size: 21px; }
+.motif { width: min(300px, 70%); margin: 26px auto 0; }
+.motif-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.motif-svg text { font: italic 1.6px var(--text-font); }
+.motif-svg text.ink { fill: var(--ink); }
+.motif-svg text.pencil { fill: rgba(42, 29, 20, 0.2); }
+.motif-svg .ink, .motif-svg .pencil { transition: fill 0.35s ease; }
+.title-status { margin-top: 14px; color: var(--paper-muted); font-style: italic; min-height: 1.5em; }
+.title-status.is-error { color: var(--error); font-style: normal; }
+
+/* The status line under the music */
+.status { padding: 14px 40px 0 calc(var(--side-width) + 40px); color: var(--text-muted); font-style: italic; min-height: 2.4em; }
+.status.is-error { color: var(--error-on-walnut); font-style: normal; }
+
+/* Menus (a note's menu, other lengths) */
+.menu {
+  position: absolute; z-index: 40; min-width: 180px; padding: 4px;
+  background: var(--walnut-raised); border: 1px solid var(--walnut-line); border-radius: 3px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.menu-item { display: block; width: 100%; text-align: left; padding: 6px 18px 6px 10px; background: none; border: none; border-radius: 2px; cursor: pointer; }
+.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--gilt); color: var(--ink); outline: none; }
+.menu-item:disabled { color: var(--text-disabled); cursor: default; }
+.menu.lengths { padding: 8px 10px 10px; max-width: min(640px, calc(100vw - 16px)); }
+.menu-title { color: var(--text-muted); margin: 2px 0 6px; }
+.length-grid { display: grid; grid-template-columns: repeat(auto-fill, 74px); gap: 4px; margin-bottom: 6px; }
+
+/* ----- the lower part, to read: about, the research, papers, credits
+
+   Set like a book with side heads. Each section is a grid of two columns: a margin for the headings (and,
+   for the three generations of the project, the year over the name) and a text column of about ninety
+   characters to the line. A heading and the first thing after it share a row, so the heading stands in
+   the margin next to its text; everything else follows in the text column. On narrow screens the margin
+   goes away and the headings stand above their text (see the last media query). */
+
+.book {
+  display: grid;
+  grid-template-columns: 9.5em minmax(0, 37em);
+  column-gap: 2.2em;
+  justify-content: center;
+  align-items: baseline;                 /* a side head sits on the first line of its text */
+  margin: 44px 0 0; padding: 0 28px;
+  font-size: 18px; line-height: 1.55;
+}
+.book > * { grid-column: 2; min-width: 0; }
+.book > h2 {
+  grid-column: 1 / -1;
+  font-size: 30px; line-height: 1.2; margin-bottom: 4px; padding-top: 34px;
+  border-top: 1px solid var(--walnut-line);
+}
+.book > h3 { grid-column: 1; font-size: 22px; line-height: 1.25; }
+/* "bach21" in a heading: old-style figures would set its 21 like the letters "zi". */
+.book h2, .book h3 { font-variant-numeric: lining-nums; }
+.book > h3, .book > h3 + * { margin-top: 30px; }
+.book > h2 + *, .book > h2 + nav + * { margin-top: 14px; }    /* the first row under a title */
+.book > p + p, .entry > * + * { margin-top: 12px; }
+.book ol { padding-left: 1.3em; margin-bottom: 0; }
+.book li + li { margin-top: 8px; }
+.book em { color: var(--gilt-light); }
+
+/* The contents of the page, in the margin next to the first paragraph. */
+.contents { grid-column: 1; display: grid; gap: 3px; font-size: 16px; font-style: italic; }
+.contents a { color: var(--text-muted); text-decoration: none; }
+.contents a:hover { color: var(--gilt-light); text-decoration: underline; }
+
+.keys-list { display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; margin-bottom: 0; }
+.keys-list dt { color: var(--gilt-light); }
+.keys-list dd { margin: 0; color: var(--text-muted); }
+kbd { font: inherit; color: var(--gilt-light); }
+
+/* The three generations: the year, small, over the name in the Fraktur of the wordmark. */
+.year { display: block; font-size: 16px; color: var(--text-muted); font-variant-numeric: oldstyle-nums; letter-spacing: 0.04em; }
+.mark { display: block; font-family: var(--title-font); font-size: 29px; line-height: 1.15; color: var(--gilt); }
+.entry { display: flow-root; }                    /* contains the floated figure of Bach 2.7 */
+.entry figure { margin: 22px 0; }
+figcaption { margin-top: 8px; color: var(--text-muted); font-style: italic; font-size: 16px; line-height: 1.4; }
+
+/* The film: a frame of the film's proportions, black until it plays, under its title card (media.js). */
+.film-frame { position: relative; aspect-ratio: 1888 / 1080; background: #0d0907; border-radius: 2px; overflow: hidden;
+  box-shadow: 0 1px 2px rgba(12, 7, 3, 0.25), 0 4px 10px rgba(12, 7, 3, 0.2); }
+.film-frame video { display: block; width: 100%; height: 100%; }
+.film-cover {
+  position: absolute; inset: 0; width: 100%; border: none; padding: 12px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: var(--ink); background-color: var(--paper); text-align: center;
+  background-image:
+    linear-gradient(to right, rgba(168, 139, 94, 0.13), rgba(168, 139, 94, 0) 34px),
+    linear-gradient(to left, rgba(168, 139, 94, 0.13), rgba(168, 139, 94, 0) 34px),
+    repeating-linear-gradient(to right, transparent 0 45.5px, rgba(42, 29, 20, 0.045) 45.5px 46.5px, transparent 46.5px 92px);
+}
+/* The double rule of the title page, drawn inside the card's edge. */
+.film-cover::before {
+  content: ''; position: absolute; inset: 12px;
+  border: 1.7px solid rgba(42, 29, 20, 0.68); outline: 0.7px solid rgba(42, 29, 20, 0.58); outline-offset: -6px;
+  pointer-events: none;
+}
+.film-title { font-family: var(--title-font); font-size: clamp(38px, 9vw, 64px); line-height: 1.1; }
+.film-line { font-style: italic; font-size: clamp(16px, 3.4vw, 20px); }
+.film-play {
+  display: inline-flex; align-items: center; gap: 10px; margin-top: clamp(12px, 3vw, 22px); padding: 7px 18px 7px 15px;
+  background: var(--gilt); border: 1px solid var(--gilt-dark); border-radius: 3px; font-size: 18px; font-weight: 600;
+}
+.film-play small { font-weight: 400; font-size: 15px; opacity: 0.8; }
+.film-triangle { width: 0; height: 0; border-style: solid; border-width: 7px 0 7px 11px; border-color: transparent transparent transparent currentColor; }
+.film-cover:hover .film-play, .film-cover:focus-visible .film-play { background: var(--gilt-light); }
+.film-cover:focus-visible { outline: 2px solid var(--gilt); outline-offset: 2px; }
+
+/* The sheet music of Bach 2.0: a picture on a sheet of the same paper as the music above. On a narrow
+   screen the sheet scrolls sideways, so that the notes stay large enough to read. */
+.sheet-paper { margin: 0; padding: 14px 22px 18px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--paper-line) transparent; }
+.sheet-paper img { display: block; width: 100%; min-width: 520px; height: auto; }
+
+/* The layers of a Bach 2.7 network, top to bottom, each on a slip of paper; the new layer in gilt. */
+.entry .layers { float: right; width: 10.5em; margin: 6px 0 14px 26px; }
+.layers ol { list-style: none; margin: 0; padding: 0; }
+.layers li {
+  position: relative; margin: 0; padding: 4px 6px; text-align: center; font-size: 15px; line-height: 1.3;
+  color: var(--ink); background: var(--paper); border: 1px solid var(--paper-line); border-radius: 2px;
+}
+.layers li + li { margin-top: 9px; }
+.layers li + li::before { content: ''; position: absolute; left: 50%; top: -10px; height: 9px; border-left: 1px solid var(--text-muted); }
+.layers li.is-new { background: var(--gilt-wash); border-color: var(--gilt-dark); font-weight: 600; }
+.layers figcaption { text-align: center; }
+
+.recording audio { display: block; width: 100%; height: 40px; }
+
+/* What Bach 2.0 learned from, in smaller type: each work with its movements next to it. */
+.works { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 18px; margin: 6px 0 0; font-size: 16px; line-height: 1.4; }
+.works dd { margin: 0; color: var(--text-muted); font-style: italic; }
+
+.papers { font-size: 17px; line-height: 1.5; }
+.papers cite { font-style: italic; color: var(--text); }
+.papers li { color: var(--text-muted); }
+.papers li::marker { color: var(--text-muted); }
+
+/* The foot of the page, as wide as the text above it (the same grid, so the same type size). */
+.foot {
+  display: grid; grid-template-columns: 9.5em minmax(0, 37em); column-gap: 2.2em; justify-content: center;
+  margin: 44px 0 0; padding: 0 28px 44px; color: var(--text-muted); font-size: 18px;
+}
+.foot > * { grid-column: 1 / -1; }
+.foot > p { padding-top: 18px; border-top: 1px solid var(--walnut-line); font-style: italic; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 8px; }
+.foot-links a { color: var(--text-muted); }
+.foot-links a:hover { color: var(--gilt-light); }
+
+/* ----- smaller screens: one column, in the order of use */
+
+@media (max-width: 1100px) {
+  :root { --side-width: 270px; }
+  .side { padding: 16px 18px 24px; }
+  .music { padding: 18px 20px 10px; }
+  .score-paper { padding: 22px 34px 34px; }
+}
+
+@media (max-width: 860px) {
+  :root { --bar-height: 0px; }
+  .bar { position: static; padding: 10px 16px; gap: 6px 14px; }
+  .tagline { margin-left: 0; flex: 1 1 200px; }
+  .model-choice { flex: 1 1 100%; }
+  .model-choice select { flex: 1; min-width: 0; }
+  .desk { display: flex; flex-direction: column; align-items: stretch; }
+  .side, .music { display: contents; }
+  /* Stretched, and allowed to shrink below their widest content (the staff, the keyboard), the panels
+     take exactly the screen's width and scroll inside instead of pushing the page sideways. */
+  .seed-panel, .compose, .score-panel, .files, .sound, .status { min-width: 0; }
+  .seed-panel { order: 1; margin: 18px 10px 0; }
+  .compose { order: 2; margin: 22px 16px 0; padding: 18px; background: var(--walnut-raised); border: 1px solid var(--walnut-line); border-radius: 4px; }
+  .score-panel { order: 3; margin: 26px 10px 0; }
+  .files { order: 4; }
+  .sound { order: 5; }
+  .files, .sound { margin: 22px 16px 0; padding: 18px; background: var(--walnut-raised); border: 1px solid var(--walnut-line); border-radius: 4px; }
+  .panel + .panel { border-top: 1px solid var(--walnut-line); }
+  .status { order: 6; padding: 14px 18px 0; }
+  .score-paper { padding: 18px 16px 26px; }
+  .title-page::before { inset: -6px -8px -16px; }
+  .title-wordmark { font-size: 58px; }
+  .score-title { font-size: 32px; }
+  .head h2 { font-size: 24px; }
+  .bar-link { margin-left: 0; }
+  /* Between a phone and the two-column desk, the Compose panel is wide: numbers left, sliders right. */
+  .compose { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 30px; align-items: start; }
+  .compose > * { grid-column: 1 / -1; }
+  .compose .fields { grid-column: 1; grid-row: 2 / span 2; }
+  .compose .slider { grid-column: 2; margin-top: 0; }
+  .compose .slider + .slider { margin-top: 12px; }
+}
+
+@media (max-width: 760px) {
+  /* The lower part without its margin: headings above their text. */
+  .book, .foot { display: block; padding-left: 18px; padding-right: 18px; font-size: 17px; }
+  .book { margin-top: 34px; }
+  .book > h2 { padding-top: 26px; margin-bottom: 12px; }
+  .book > h3 { margin: 30px 0 8px; }
+  .book > h3 + *, .book > h2 + *, .book > h2 + nav + * { margin-top: 0; }
+  .contents { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-bottom: 12px; }
+  .year { display: inline; margin-right: 10px; }
+  .mark { display: inline; }
+  .keys-list { grid-template-columns: 1fr; gap: 0; }
+  .keys-list dd { margin-bottom: 8px; }
+  /* The works of Bach 2.0 with their movements underneath, where there is no room beside. */
+  .works { display: block; }
+  .works dt { margin-top: 6px; }
+  .works dd { margin-left: 1.3em; }
+  .foot { padding-bottom: 36px; font-size: 17px; }
+}
+
+@media (max-width: 620px) {
+  /* A phone: the Compose panel in one column again, and the layers of Bach 2.7 above its text. */
+  .compose { display: block; }
+  .compose .slider { margin-top: 16px; }
+  .compose .slider + .slider { margin-top: 16px; }
+  .entry .layers { float: none; width: 11em; margin: 0 auto 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .staff-area.has-focus .caret { animation: none; }
+  .motif-svg .ink, .motif-svg .pencil { transition: none; }
+  html { scroll-behavior: auto; }
+}
+
+/* Printing prints the composition: the title and the music, black on white, each line of music scaled
+   to the width of the printed page and never split between two pages. */
+@media print {
+  .bar, .side, .seed-panel, .head, .book, .foot, .status, .skip { display: none !important; }
+  html, body { background: #fff; }
+  .desk { display: block; }
+  .music { padding: 0; max-width: none; }
+  .paper { box-shadow: none; background: #fff; padding: 0; margin: 0; }
+  .systems svg.system { max-width: 100%; height: auto; break-inside: avoid; }
+  .score-header { break-after: avoid; }
+}

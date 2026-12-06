@@ -6,6 +6,9 @@ written, is saved as MIDI and MusicXML, and can be played back note by note.
 
 ![The bach21 window: the seed phrase editor above, the composition below](screenshot.png)
 
+The same is also a web page that composes in the browser, built by `web\step 6 - build_web.bat`: see
+[web/README.md](../web/README.md).
+
 ## Starting it
 
 **Windows:** double-click **`gui\step 4 - run_gui.bat`**. It uses the project's virtual environment

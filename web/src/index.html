@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<!--
+  bach21 web page. This file is a template: web/build_web.py fills in every name in double curly brackets
+  (the address of the page, its description, the folder of the versioned assets, the list of models) and
+  writes the result to web/dist/bach/index.html. Edit the texts here, then build again with
+  "step 6 - build_web.bat".
+-->
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<meta name="description" content="{{DESCRIPTION}}">
+<link rel="canonical" href="{{CANONICAL}}">
+{{ROBOTS}}
+<meta name="theme-color" content="#221a14">
+<meta name="color-scheme" content="dark">
+{{AUTHOR_META}}
+<!-- How the page looks when it is shared (Open Graph: Facebook, LinkedIn, WhatsApp; Twitter / X cards) -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{SITE_NAME}}">
+<meta property="og:title" content="{{SOCIAL_TITLE}}">
+<meta property="og:description" content="{{DESCRIPTION}}">
+<meta property="og:url" content="{{CANONICAL}}">
+<meta property="og:image" content="{{SOCIAL_IMAGE}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{SOCIAL_IMAGE_ALT}}">
+<meta property="og:locale" content="{{LOCALE}}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{SOCIAL_TITLE}}">
+<meta name="twitter:description" content="{{DESCRIPTION}}">
+<meta name="twitter:image" content="{{SOCIAL_IMAGE}}">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="{{ASSETS}}fonts/EBGaramond.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ASSETS}}fonts/EBGaramond-Italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ASSETS}}fonts/UnifrakturMaguntia.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="{{ASSETS}}js/main.js">
+<link rel="stylesheet" href="{{ASSETS}}style.css">
+<script type="application/ld+json">{{JSON_LD}}</script>
+<script id="site-data" type="application/json">{{SITE_DATA}}</script>
+<!-- If the page's code cannot be loaded at all (a file missing on the server, or sent with the wrong type),
+     the title page says so instead of "Loading…" forever. -->
+<script type="module" src="{{ASSETS}}js/main.js" onerror="var s = document.querySelector('[data-part=status]'); if (s) { s.textContent = 'The page could not load its code. Reload it; if that does not help, its self-check (check.html) shows what is missing.'; s.classList.add('is-error'); }"></script>
+</head>
+<body>
+<a class="skip" href="#seed">Skip to the music</a>
+
+<header class="bar">
+  <h1 class="wordmark"><a href="{{CANONICAL}}" aria-label="bach21: compose new music in the manner of J. S. Bach">bach21</a></h1>
+  <p class="tagline">new music in the manner of J.&nbsp;S.&nbsp;Bach</p>
+  <label class="model-choice">Model <select id="model" aria-describedby="facts"></select></label>
+  <p class="facts" id="facts">Loading the model…</p>
+  <a class="bar-link" href="#about">About</a>
+</header>
+
+<div class="desk">
+  <aside class="side" aria-label="Composing, files and sound">
+    <section class="panel compose" aria-labelledby="compose-heading">
+      <h2 id="compose-heading">Compose</h2>
+      <div class="fields">
+        <label for="length">Length</label>
+        <span class="field"><input id="length" type="number" min="8" max="4000" step="50" inputmode="numeric"><span class="unit">notes</span></span>
+        <label for="variation">Variation</label>
+        <span class="field with-button"><input id="variation" type="number" min="1" max="999999" step="1" inputmode="numeric"
+          title="The same seed phrase, settings and variation number always give the same music"><button type="button" id="random" class="tool" title="Pick another variation number">Random</button></span>
+        <label for="tempo">Tempo</label>
+        <span class="field"><span class="unit before">♩ =</span><input id="tempo" type="number" min="30" max="220" step="1" inputmode="numeric"
+          title="Quarter notes per minute, for playback and for the files"></span>
+      </div>
+      <div class="slider">
+        <label for="melody">Melody</label><output id="melody-value" for="melody"></output>
+        <input id="melody" type="range" min="50" max="130" step="1" aria-describedby="melody-caption">
+        <p class="caption" id="melody-caption">Lower stays near the key, higher is bolder.</p>
+      </div>
+      <div class="slider">
+        <label for="rhythm">Rhythm</label><output id="rhythm-value" for="rhythm"></output>
+        <input id="rhythm" type="range" min="50" max="150" step="1" aria-describedby="rhythm-caption">
+        <p class="caption" id="rhythm-caption">Lower repeats note values, higher varies them.</p>
+      </div>
+      <label class="check"><input id="include-seed" type="checkbox"> Put the seed phrase in the files</label>
+      <button type="button" id="compose" class="primary" disabled>Compose</button>
+      <progress id="progress" max="1000" value="0" aria-labelledby="progress-text"></progress>
+      <p class="progress-text" id="progress-text" aria-live="polite"></p>
+    </section>
+
+    <section class="panel files" aria-labelledby="files-heading">
+      <h2 id="files-heading">Files</h2>
+      <p class="muted" id="file-note">Nothing composed yet.</p>
+      <button type="button" class="link" id="download-midi" disabled>Download the MIDI file</button>
+      <button type="button" class="link" id="download-xml" disabled>Download the MusicXML file</button>
+      <button type="button" class="link" id="download-json" disabled>Download the JSON record</button>
+    </section>
+
+    <section class="panel sound" aria-labelledby="sound-heading">
+      <h2 id="sound-heading">Sound</h2>
+      <p class="muted">A violin sound, made in your browser.</p>
+      <label class="volume">Volume <input id="volume" type="range" min="0" max="100" step="1"></label>
+    </section>
+  </aside>
+
+  <main class="music">
+    <section class="seed-panel" id="seed" aria-labelledby="seed-heading">
+      <div class="head">
+        <h2 id="seed-heading">Seed phrase</h2>
+        <span class="count" data-part="count"></span>
+        <div class="tools" role="toolbar" aria-label="Seed phrase">
+          <button type="button" class="tool" data-action="inspire" title="Start from a random phrase of real music the model learned from">Inspire me</button>
+          <button type="button" class="tool" data-action="open" title="Use the seed phrase of an earlier composition (.json) or a token file (.txt)">Open…</button>
+          <button type="button" class="tool" data-action="clear" title="Remove every note">Clear</button>
+          <button type="button" class="tool" data-action="undo" title="Undo (Ctrl+Z)">Undo</button>
+          <button type="button" class="tool" data-action="redo" title="Redo (Ctrl+Y)">Redo</button>
+          <button type="button" class="tool" data-action="play-seed" title="Play the seed phrase (Space)">▶ Play</button>
+        </div>
+      </div>
+      <div class="values" data-part="values" role="toolbar" aria-label="Note values"></div>
+      <div class="paper seed-paper">
+        <div class="staff-scroll" data-part="staff-scroll">
+          <div class="staff-area" data-part="staff" tabindex="0" role="application"
+            aria-label="Seed phrase staff. Letters A to G write notes, 0 or R a rest, 2 to 7 choose note values, arrows move and change notes, Delete removes, Space plays."></div>
+        </div>
+        <div class="keyboard" data-part="keyboard"></div>
+      </div>
+      <div class="edit-bar" data-part="edit-bar" role="toolbar" aria-label="Selected note" hidden>
+        <button type="button" class="tool" data-edit="up" title="A semitone higher (↑)">↑</button>
+        <button type="button" class="tool" data-edit="down" title="A semitone lower (↓)">↓</button>
+        <button type="button" class="tool" data-edit="octave-up" title="An octave higher (Ctrl+↑)">Octave ↑</button>
+        <button type="button" class="tool" data-edit="octave-down" title="An octave lower (Ctrl+↓)">Octave ↓</button>
+        <button type="button" class="tool" data-edit="rest" title="Turn into a rest (0 or R)">Rest</button>
+        <button type="button" class="tool" data-edit="delete" title="Delete">Delete</button>
+        <button type="button" class="tool" data-edit="done" title="Back to writing (Esc)">Done</button>
+      </div>
+      <p class="hint" data-part="hint" aria-live="polite"></p>
+      <input type="file" id="seed-file" accept=".json,.txt,application/json,text/plain" hidden>
+    </section>
+
+    <section class="score-panel" id="composition" aria-labelledby="score-heading">
+      <div class="head">
+        <h2 id="score-heading">Composition</h2>
+        <span class="count" id="summary"></span>
+        <div class="tools" role="toolbar" aria-label="Composition">
+          <button type="button" class="tool" id="play" title="Play the composition, from the clicked note if you clicked one (double-click a note to play from there)" disabled>▶ Play</button>
+          <button type="button" class="tool" id="reuse" title="Copy the last bars into the seed phrase, to compose what comes next" disabled>Use the ending as seed phrase</button>
+          <span class="zoom" role="group" aria-label="Size of the music">
+            <button type="button" class="tool" id="zoom-out" aria-label="Smaller music" title="Smaller music">−</button><button type="button" class="tool" id="zoom-in" aria-label="Larger music" title="Larger music">+</button>
+          </span>
+        </div>
+      </div>
+      <div class="paper score-paper" id="score">
+        <div class="title-page" data-part="title-page">
+          <p class="title-wordmark" aria-hidden="true">bach21</p>
+          <svg class="ornament" viewBox="-100 -6 200 12" aria-hidden="true"><line x1="-92" y1="0" x2="-9" y2="0"/><line x1="9" y1="0" x2="92" y2="0"/><path d="M-4.2 0 0 -4.2 4.2 0 0 4.2Z"/><circle cx="-96" cy="0" r="1.4"/><circle cx="96" cy="0" r="1.4"/></svg>
+          <p class="title-line">new music in the manner of Johann Sebastian Bach</p>
+          <div class="motif" data-part="motif"></div>
+          <p class="title-status" data-part="status" role="status">Loading…</p>
+          <noscript><p class="title-status is-error">This page composes music in your browser, and for that it needs JavaScript. Please turn JavaScript on and reload the page.</p></noscript>
+        </div>
+        <div class="score-header" data-part="header" hidden>
+          <h3 class="score-title" data-part="title"></h3>
+          <svg class="ornament" viewBox="-100 -6 200 12" aria-hidden="true"><line x1="-92" y1="0" x2="-9" y2="0"/><line x1="9" y1="0" x2="92" y2="0"/><path d="M-4.2 0 0 -4.2 4.2 0 0 4.2Z"/><circle cx="-96" cy="0" r="1.4"/><circle cx="96" cy="0" r="1.4"/></svg>
+          <p class="score-subtitle" data-part="subtitle"></p>
+          <p class="score-credit" data-part="credit"></p>
+          <p class="tempo" data-part="tempo"></p>
+        </div>
+        <div class="systems" data-part="systems"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<p class="status" id="status" role="status" aria-live="polite"></p>
+
+<!--
+  The lower part of the page, to read: what bach21 is, how to use it, and the research it comes from.
+  It is set like a book with side heads: headings (and, for the three generations of the project, the year)
+  stand in the margin, the text in the column next to them. See ".book" in style.css. The film, the
+  recording and the downloads of the two earlier networks are the files of the WordPress media library
+  (https://amarinescu.ro/wp-content/uploads/...), which stay where they are.
+-->
+<section class="book about" id="about" aria-labelledby="about-heading">
+  <h2 id="about-heading">About bach21</h2>
+  <nav class="contents" aria-label="On this page">
+    <a href="#how-to-use-it">How to use it</a>
+    <a href="#how-it-works">How it works</a>
+    <a href="#keyboard">Keyboard</a>
+    <a href="#research">The research</a>
+    <a href="#papers">Papers</a>
+  </nav>
+  <p>bach21 is a small neural network that learned to write music by reading Johann Sebastian Bach. Write the
+    opening of a melody on the staff, and it continues your phrase in his manner, one note at a time, while
+    the new music is engraved on the page as sheet music. You can listen to it, start it again from any note,
+    and save it as a MIDI file, as MusicXML for a notation program such as MuseScore, Finale, Sibelius or
+    Dorico, and as a small record of how it was made.</p>
+
+  <h3 id="how-to-use-it">How to use it</h3>
+  <ol>
+    <li>Write a few notes on the staff, or press <em>Inspire me</em> for a phrase of real Bach to start from.
+      Only notes the model has learned can be written; the keyboard shows which.</li>
+    <li>Choose how long the piece should be and a variation number. The same phrase, settings and variation
+      always give the same piece; another variation gives another one.</li>
+    <li>Press <em>Compose</em>. The piece appears note by note; <em>Stop</em> keeps what is written so far.</li>
+    <li>Press <em>Play</em>, or double-click a note to hear the music from there. Under <em>Files</em>, save
+      what you like. <em>Use the ending as seed phrase</em> lets the model write what comes next.</li>
+  </ol>
+
+  <h3 id="how-it-works">How it works</h3>
+  <p>The model learned from {{TRAINING_TEXT}}. To it, music is a sequence of notes, each a pitch together
+    with a length, so that it learns melody and rhythm at once. It is a recurrent neural network (an LSTM
+    with self-attention) that looks back at the last 128 notes and has learned which intervals Bach liked to
+    take from one note to the next. For every new note it gives each possibility a probability and draws one
+    in three steps: rest or note, then the pitch, then the length. The <em>Melody</em> and <em>Rhythm</em>
+    settings make those draws bolder or more careful.</p>
+  <p>Everything happens in your browser: the network runs as WebAssembly, the engraving and the violin sound
+    are made on the page, and the notes you write never leave your computer. The page writes the same
+    music as the bach21 desktop program for the same seed phrase, settings and variation, note for
+    note.</p>
+
+  <h3 id="keyboard">Keyboard</h3>
+  <dl class="keys-list">
+    <dt>A to G</dt><dd>write a note at the caret (Shift-click on the staff: a sharp, Ctrl- or Alt-click: a flat)</dd>
+    <dt>0 or R</dt><dd>write a rest</dd>
+    <dt>2 to 7</dt><dd>choose a note value, from a 32nd to a whole note; <kbd>.</kbd> adds a dot</dd>
+    <dt>← →</dt><dd>select the previous or next note; <kbd>↑</kbd> <kbd>↓</kbd> change its pitch (with Ctrl: an octave)</dd>
+    <dt>Delete</dt><dd>remove the selected note; <kbd>Esc</kbd> returns to writing</dd>
+    <dt>Space</dt><dd>play the seed phrase</dd>
+    <dt>Ctrl+Enter</dt><dd>compose, or stop composing</dd>
+    <dt>Ctrl+Z, Ctrl+Y</dt><dd>undo and redo</dd>
+  </dl>
+</section>
+
+<section class="book research" id="research" aria-labelledby="research-heading">
+  <h2 id="research-heading">The research behind bach21</h2>
+  <p>bach21 is the third generation of a project that is part of my research in deep learning: composing
+    music with recurrent neural networks. Its idea has stayed the same since the first results were
+    published in 2019. Music, and classical music in particular, can be treated as a form of natural
+    language, all the more so because it has a standard notation; and a network can learn that language
+    by reading it. Bach is the teacher because his work is thoroughly documented and freely available, and
+    because he wrote a great deal for solo instruments. Polyphony, music in several voices, has been left
+    aside so far.</p>
+
+  <h3 id="bach-2-0"><span class="year">2019</span> <span class="mark">Bach 2.0</span></h3>
+  <div class="entry">
+    <p>Bach 2.0 is a recurrent neural network with three GRU layers. It rests on the assumption that the
+      units of music are equivalent to the words of natural language processing, and it was trained on a
+      manually transcribed collection of Bach's works for solo instruments, all transposed to G minor. Inside,
+      music is text: the network reads and writes the NWCTXT format of the notation program
+      <a href="https://noteworthycomposer.com/" rel="noopener">NoteWorthy Composer</a>. The whole project,
+      with its data set, is on <a href="https://github.com/Zerseu/Bach-2.0" rel="noopener">GitHub</a>, and
+      it is described in the <a href="#paper-2019">first paper</a>.</p>
+    <figure class="film">
+      <!-- 229 MB, so nothing of it is loaded before Play is pressed (preload="none"). js/media.js lays a
+           title card over it that says so; without JavaScript the browser's own controls are there. -->
+      <div class="film-frame">
+        <video controls preload="none" playsinline width="1888" height="1080" data-title="Bach 2.0"
+          data-line="in sound and picture" data-note="1 min 29 s, 229 MB"
+          src="https://amarinescu.ro/wp-content/uploads/2019/11/bach-2.0.mp4"></video>
+      </div>
+      <figcaption>Bach 2.0 in sound and picture. The visualization was made with Stephen Malinowski's
+        <a href="https://www.musanim.com/" rel="noopener">Music Animation Machine</a>.</figcaption>
+    </figure>
+    <figure class="sheet">
+      <div class="paper sheet-paper">
+        <img src="{{ASSETS}}media/bach-2.0-score.svg" width="769" height="1189" loading="lazy" decoding="async"
+          alt="Sheet music written by the Bach 2.0 network: twelve lines in 6/8 time at 100 quarter notes per minute, single notes and chords with many accidentals.">
+      </div>
+      <figcaption>Sheet music by Bach 2.0, also in
+        <a href="https://amarinescu.ro/wp-content/uploads/2019/11/bach-2.0.abc" download>ABC notation</a>.</figcaption>
+    </figure>
+    <p>What it learned from:</p>
+    <dl class="works">
+      <dt>Suite II for solo cello in D minor, BWV 1008</dt><dd>Prelude, Allemande, Courante, Sarabande, Menuett, Gigue</dd>
+      <dt>Partita in A minor for solo flute, BWV 1013</dt><dd>Courante</dd>
+      <dt>Suite in E minor for lute, BWV 996</dt><dd>Courante, Sarabande</dd>
+      <dt>Suite in A minor for lute, BWV 995</dt><dd>Gigue</dd>
+      <dt>Sonata I in G minor for solo violin, BWV 1001</dt><dd>Siciliano, Presto</dd>
+      <dt>Partita I in B minor for solo violin, BWV 1002</dt><dd>Corrente, Double, Sarabande</dd>
+      <dt>Sonata II in A minor for solo violin, BWV 1003</dt><dd>Andante</dd>
+      <dt>Partita II in D minor for solo violin, BWV 1004</dt><dd>Courante, Sarabande, Gigue, Chaconne</dd>
+    </dl>
+  </div>
+
+  <h3 id="bach-2-7"><span class="year">2020</span> <span class="mark">Bach 2.7</span></h3>
+  <div class="entry">
+    <!-- The architecture figure of the paper, drawn here as a list: the layers from input to output. -->
+    <figure class="layers">
+      <ol aria-label="The layers of one network, from input to output">
+        <li>Embedding</li>
+        <li>GRU</li>
+        <li class="is-new">BD-LSTM</li>
+        <li>GRU</li>
+        <li>Dropout</li>
+        <li>Time Distributed (Dense)</li>
+        <li>Softmax</li>
+      </ol>
+      <figcaption>One of the four networks</figcaption>
+    </figure>
+    <p>Bach 2.7 is its direct successor. The middle of the three GRU layers gives way to a bidirectional LSTM
+      layer (BD-LSTM), so that the network takes into account not only the notes before a place in the music
+      but also the ones after it. And instead of one network there are four, each responsible for a single
+      attribute of a musical symbol: its type (note, chord, rest or bar line), its duration, its position and
+      its optional modifiers. That makes the vocabulary of each network much smaller, and what the four write
+      together is always grammatically sound to NoteWorthy. Validation accuracy rose from the 75% reported
+      for Bach 2.0 to a little over 90%.</p>
+    <p>The <a href="#paper-2020">second paper</a>, which this version accompanies, asks how similar such a
+      piece is to Bach's style. Its measure treats the sequence of notes as a signal of discrete values and
+      reduces it with two techniques from signal processing, piecewise aggregate approximation (PAA) and
+      symbolic aggregate approximation (SAX, both from the
+      <a href="https://pypi.org/project/saxpy/" rel="noopener">saxpy</a> library), which shorten a sequence
+      while preserving its features. A synthetic piece is then compared with a database of 61 works, excerpts
+      from the partitas and sonatas, and the longest common substring is computed. Such a measure paves the
+      way for a generative adversarial approach.</p>
+    <p>A statistical analysis of the same works strengthened the resemblance to language: they are full of
+      recurring patterns, or motifs, which play the part of phrases and sentences. The
+      <a href="https://amarinescu.ro/wp-content/uploads/2020/02/motifs-2.7.txt">listing of motifs</a> gives
+      each as the relative pitch of consecutive notes, with how often it occurs.</p>
+    <figure class="recording">
+      <audio controls preload="none" src="https://amarinescu.ro/wp-content/uploads/2019/12/bach-2.7.mp3"></audio>
+      <figcaption>Sample output of Bach 2.7 (5 min 6 s). The database of 61 works in NWCTXT format:
+        <a href="https://amarinescu.ro/wp-content/uploads/2019/11/bach-2.7.zip" download>bach-2.7.zip</a> (117 KB).</figcaption>
+    </figure>
+  </div>
+
+  <h3 id="bach21"><span class="year">2025</span> <span class="mark">bach21</span></h3>
+  <div class="entry">
+    <p>bach21 starts over with a simpler recipe: a single LSTM network that learns from the scores in the
+      corpus of <a href="https://www.music21.org/" rel="noopener">music21</a>, for example every violin part
+      Bach wrote. No hand transcription and no notation program stand in between. Its first form, described in
+      the <a href="#paper-2025">third paper</a>, wrote pitches only and leaned on Bach's own motifs: whenever
+      the network was unsure of the next note and the last notes matched a motif of the corpus, the motif
+      decided. Measured by the entropy of the pitches, a number for how predictable a line of music is, that
+      brought its pieces closer to the value expected of Bach.</p>
+    <p>The network at the top of this page is its successor. Every note now carries its pitch and its length
+      together, the network is told which notes share a pitch or a length and which interval leads from one
+      note to the next, and pitch and rhythm are drawn in separate steps, each with a temperature of its own.
+      The motif fallback is still in the code, switched off. The project, with its desktop program, is on
+      <a href="https://github.com/Zerseu/bach21" rel="noopener">GitHub</a>.</p>
+  </div>
+
+  <h3 id="papers">Papers</h3>
+  <ol class="papers">
+    <li id="paper-2019">Alexandru-Ion Marinescu. <cite>Bach 2.0 – generating classical music using recurrent
+      neural networks.</cite> Procedia Computer Science 159 (2019), 117–124: the proceedings of KES 2019, the
+      23rd International Conference on Knowledge-Based and Intelligent Information &amp; Engineering Systems.
+      Open access, <a href="https://doi.org/10.1016/j.procs.2019.09.166" rel="noopener">doi:10.1016/j.procs.2019.09.166</a>.</li>
+    <li id="paper-2020">Alexandru-Ion Marinescu. <cite>A Musical Similarity Metric based on Symbolic Aggregate
+      Approximation.</cite> SoftCOM 2020, the 28th International Conference on Software, Telecommunications
+      and Computer Networks. <a href="https://ieeexplore.ieee.org/document/9238234" rel="noopener">IEEE Xplore</a>.</li>
+    <li id="paper-2025">Alexandru-Ion Marinescu. <cite>Motif-augmented classical music synthesis via recurrent
+      neural networks.</cite> ESANN 2025, the European Symposium on Artificial Neural Networks, Computational
+      Intelligence and Machine Learning, 705–710.
+      <a href="https://www.esann.org/sites/default/files/proceedings/2025/ES2025-71.pdf" rel="noopener">PDF</a>.</li>
+  </ol>
+
+  <h3 id="credits">Credits</h3>
+  <p>Music by Johann Sebastian Bach, from the corpus of <a href="https://www.music21.org/" rel="noopener">music21</a>.
+    Type: EB Garamond by Georg Duffner and Octavio Pardo, UnifrakturMaguntia by Peter Wiegel, and the
+    Bravura music font by Steinberg, all under the SIL Open Font License. The sheet music of Bach 2.0 was
+    engraved with <a href="https://www.abcjs.net/" rel="noopener">abcjs</a>.</p>
+</section>
+
+<!-- The papers once more, for search engines (schema.org). Keep it in step with the list above. -->
+<script type="application/ld+json">
+[
+  { "@context": "https://schema.org", "@type": "ScholarlyArticle",
+    "headline": "Bach 2.0 - generating classical music using recurrent neural networks",
+    "author": { "@type": "Person", "name": "Alexandru-Ion Marinescu" },
+    "datePublished": "2019", "pagination": "117-124", "isAccessibleForFree": true,
+    "isPartOf": { "@type": "PublicationVolume", "volumeNumber": "159", "name": "Procedia Computer Science, volume 159" },
+    "sameAs": "https://doi.org/10.1016/j.procs.2019.09.166" },
+  { "@context": "https://schema.org", "@type": "ScholarlyArticle",
+    "headline": "A Musical Similarity Metric based on Symbolic Aggregate Approximation",
+    "author": { "@type": "Person", "name": "Alexandru-Ion Marinescu" },
+    "datePublished": "2020",
+    "isPartOf": { "@type": "PublicationVolume", "name": "2020 International Conference on Software, Telecommunications and Computer Networks (SoftCOM)" },
+    "sameAs": "https://ieeexplore.ieee.org/document/9238234" },
+  { "@context": "https://schema.org", "@type": "ScholarlyArticle",
+    "headline": "Motif-augmented classical music synthesis via recurrent neural networks",
+    "author": { "@type": "Person", "name": "Alexandru-Ion Marinescu" },
+    "datePublished": "2025", "pagination": "705-710",
+    "isPartOf": { "@type": "PublicationVolume", "name": "ESANN 2025: European Symposium on Artificial Neural Networks, Computational Intelligence and Machine Learning" },
+    "sameAs": "https://www.esann.org/sites/default/files/proceedings/2025/ES2025-71.pdf" }
+]
+</script>
+
+<footer class="foot">
+  <p>{{FOOTER}}</p>
+  {{FOOTER_LINKS}}
+</footer>
+</body>
+</html>

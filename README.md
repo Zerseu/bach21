@@ -58,6 +58,11 @@ You need [Python](https://www.python.org/downloads/) 3.11 or newer. Then, in the
    this project, double-click **`gui\step 5 - build_exe.bat`**. It builds `gui\dist\bach21.exe` (about
    40 MB) with the trained models inside. See
    [gui/README.md](gui/README.md#the-single-file-program).
+6. To have it as a web page that anyone can use in their browser, double-click
+   **`web\step 6 - build_web.bat`**. It builds `web\dist\bach`, a folder of ordinary files for any web
+   space (it is set up for https://amarinescu.ro/bach/ in `web\site.ini`), with the trained models and its
+   texts for search engines. It composes the same music as the window, in the visitor's browser. See
+   [web/README.md](web/README.md) for uploading it next to WordPress and for search engines.
 
 The first time one of these scripts runs, it creates a virtual environment in your user folder, at
 `%USERPROFILE%\.venvs\bach21` (for example `C:\Users\<you>\.venvs\bach21`), and installs everything from
@@ -219,11 +224,12 @@ instruments.
 
 | File | What it does |
 | --- | --- |
-| `step 1 - setup_venv.bat` | Creates the venv in `%USERPROFILE%\.venvs\bach21` and installs the dependencies; steps 2 to 5 run it too |
-| `step 2 - train_bach_violin.bat`, `step 3 - generate_bach_violin.bat` | Windows entry points (see above); the GUI's are `gui\step 4 - run_gui.bat` and `gui\step 5 - build_exe.bat` |
+| `step 1 - setup_venv.bat` | Creates the venv in `%USERPROFILE%\.venvs\bach21` and installs the dependencies; steps 2 to 6 run it too |
+| `step 2 - train_bach_violin.bat`, `step 3 - generate_bach_violin.bat` | Windows entry points (see above); the GUI's are `gui\step 4 - run_gui.bat` and `gui\step 5 - build_exe.bat`, the web page's `web\step 6 - build_web.bat` |
 | `train.py`, `generate.py` | Command-line training and generation |
 | `evaluate.py` | Held-out loss of a trained model and a comparison of generated with real music |
 | `gui/` | A window for composing: seed phrase editor, live sheet music, playback ([gui/README.md](gui/README.md)) |
+| `web/` | The same as a web page that composes in the browser, and its build ([web/README.md](web/README.md)) |
 | `config.ini` | Model, training and sampling settings, one section per model kind; `[note]` is the one used |
 | `config.py` | Reads `config.ini` (every key and its default is listed in `DEFAULTS`), project paths, logging, seeding |
 | `cache.py` | Builds or unpacks the corpus cache |

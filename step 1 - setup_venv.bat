@@ -4,10 +4,11 @@ rem Step 1: makes sure the project's own virtual environment exists and has ever
 rem requirements.txt lists. The environment lives in your user folder, in
 rem %USERPROFILE%\.venvs\bach21 (for example C:\Users\<you>\.venvs\bach21), not in the project
 rem folder, and nothing is installed into your system Python.
-rem Double-click it to set up the environment by itself. Steps 2 to 4 ("step 2 - train_bach_violin.bat",
-rem "step 3 - generate_bach_violin.bat", "gui\step 4 - run_gui.bat") run it first as well, so they also
-rem work without it. On success it sets VENV_PYTHON to the environment's python.exe and VENV_DIR to
-rem its folder, for the step that called it.
+rem Double-click it to set up the environment by itself. Steps 2 to 6 ("step 2 - train_bach_violin.bat",
+rem "step 3 - generate_bach_violin.bat", "gui\step 4 - run_gui.bat", "gui\step 5 - build_exe.bat" and
+rem "web\step 6 - build_web.bat") run it first as well, so they also work without it. On success it
+rem sets VENV_PYTHON to the environment's python.exe and VENV_DIR to its folder, for the step that
+rem called it.
 rem
 rem Optional: set BACH21_TORCH_INDEX_URL to install a GPU build of PyTorch, for example
 rem   set BACH21_TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128

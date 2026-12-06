@@ -1,0 +1,8 @@
+# What building the web page needs beyond the project's own packages (requirements.txt) and the
+# GUI's (gui/requirements.txt), whose code draws the page's icons and its picture for social networks.
+# "step 6 - build_web.bat" installs this into the project's environment on first use.
+#
+# fontTools reduces the text fonts to the letters the page uses and reads the outlines of the music
+# symbols from the Bravura font; Brotli is the compression of WOFF2, the web's font format.
+fonttools~=4.69.1
+brotli~=1.2.1

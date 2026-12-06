@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<!--
+  The page's self-check (see js/check.js). Open it next to the page, for example
+  https://amarinescu.ro/bach/check.html after uploading, or in the build's preview. It is not meant for
+  visitors: search engines are asked not to index it, and the sitemap leaves it out.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>bach21: check</title>
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  body { margin: 0; padding: 28px; background: #221a14; color: #efe5cf; font: 16px/1.5 Georgia, 'Times New Roman', serif; }
+  h1 { font-weight: normal; font-size: 26px; margin: 0 0 6px; }
+  p { margin: 0 0 16px; color: #ab9a80; }
+  ol { list-style: none; padding: 0; margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+  li { padding: 2px 0; white-space: pre-wrap; }
+  .ok::before { content: 'passed  '; color: #9cc79a; }
+  .bad::before { content: 'FAILED  '; color: #e6a48f; }
+  .note { color: #ddb978; }
+  .result { margin-top: 18px; font-size: 20px; }
+  .result.good { color: #9cc79a; }
+  .result.bad { color: #e6a48f; }
+  a { color: #ddb978; }
+</style>
+</head>
+<body>
+<h1>bach21: the page checks itself</h1>
+<p>This takes a few seconds. It loads every model of the page and compares what it computes with what the
+  desktop program computed when the page was built. <a href="./">Back to the page</a></p>
+<ol id="lines"></ol>
+<p class="result" id="result" role="status">Checking…</p>
+<script type="module">
+  const assets = new URL('{{ASSETS}}', location.href);
+  const lines = document.getElementById('lines');
+  const say = (line, ok) => {
+    const item = document.createElement('li');
+    item.textContent = line;
+    item.className = ok === true ? 'ok' : (ok === false ? 'bad' : 'note');
+    lines.append(item);
+  };
+  const load = async (path) => {
+    const response = await fetch(new URL(path, assets));
+    if (!response.ok) throw new Error(`${path}: the server answered ${response.status}`);
+    const type = response.headers.get('Content-Type') || '';
+    if (path.endsWith('.wasm') && type && !type.includes('wasm') && !type.includes('octet-stream')) {
+      say(`note: the server sends ${path} as "${type}"; the page copes, but "application/wasm" is right (see .htaccess)`, null);
+    }
+    return response.arrayBuffer();
+  };
+  const result = document.getElementById('result');
+  // Imported here rather than at the top, so that a check.js that cannot be loaded is reported too.
+  import('./{{ASSETS}}js/check.js').then(({ runChecks }) => runChecks(load, say), (error) => {
+    throw new Error(`js/check.js could not be loaded (${error.message}). Upload the whole folder again, `
+      + 'with its hidden .htaccess files.');
+  }).then((passed) => {
+    result.textContent = passed ? 'Everything works.' : 'Something does not work: see the lines marked FAILED.';
+    result.className = `result ${passed ? 'good' : 'bad'}`;
+    document.title = `bach21: check ${passed ? 'passed' : 'FAILED'}`;
+  }).catch((error) => {
+    say(error.message, false);
+    result.textContent = 'The check could not run.';
+    result.className = 'result bad';
+  });
+</script>
+</body>
+</html>
